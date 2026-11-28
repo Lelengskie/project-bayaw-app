@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Page not found · Project Bayaw</title>
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#F6F3EA" />
+<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>
+  try { const t = localStorage.getItem('bayaw-theme'); if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) { document.documentElement.classList.add('dark'); document.querySelector('meta[name="theme-color"]').content = '#12150F'; } } catch (e) {}
+</script>
+<style>
+:root {
+  --logo-g: #1F5E3B; --logo-g2: #2A6E47; --logo-au: #9A6514;
+  --bg: #F6F3EA; --surface: #FFFDF7; --ink: #1C1F1A; --muted: #6A7062; --line: #D9D3C3; --line-strong: #A3A898;
+  --accent: #1F5E3B; --accent-ink: #1F5E3B; --accent-soft: #E6EFE5; --gold: #8A5A10; --gold-soft: #F4E9D3; --grid: #EFEADC;
+  --on-accent: #FFFDF7;
+}
+html.dark {
+  --logo-g: #8FD3A8; --logo-g2: #8FD3A8; --logo-au: #E0B25A;
+  --bg: #12150F; --surface: #1A1E17; --ink: #ECE8DC; --muted: #A3A898; --line: #2E3329; --line-strong: #3A4034;
+  --accent: #2E7D52; --accent-ink: #8FD3A8; --accent-soft: #162A1D; --gold: #E0B25A; --gold-soft: #2A2416; --grid: #20251D;
+  --on-accent: #F3F7F1;
+}
+* { box-sizing: border-box; }
+html { overflow-x: clip; scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'IBM Plex Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.6;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 28px 28px; }
+.label { font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: var(--accent-ink); text-underline-offset: 3px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 14px; white-space: nowrap; text-decoration: none; color: var(--ink); }
+.btn:hover { border-color: var(--accent); }
+.btn-primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.top { max-width: 1100px; margin: 0 auto; padding: 16px 16px 0; display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); margin-right: auto; }
+.brand svg { width: 34px; height: 34px; }
+.brand b { display: block; font: 400 17px/1.1 'Fraunces', serif; }
+.brand small { font: 400 10px 'IBM Plex Mono', monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.foot { max-width: 1100px; margin: 0 auto; padding: 0 16px 40px; font-size: 12.5px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+.foot a { color: var(--muted); }
+.skip { position: absolute; left: -999px; top: 8px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; z-index: 50; }
+.skip:focus { left: 16px; }
+.icon-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.icon-btn:hover { border-color: var(--line-strong); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 420px) { .top .btn span { display: none; } .top .btn { width: 44px; padding: 0; } }
+.top { padding-bottom: 0; }
+.nf { max-width: 640px; margin: 0 auto; padding: clamp(28px, 7vh, 72px) 16px 56px; }
+.sheet { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: clamp(20px, 4vw, 32px); box-shadow: 0 18px 40px -24px rgba(0,0,0,.25); }
+.sheet-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px dashed var(--line-strong); }
+.tag { font: 500 10.5px 'IBM Plex Mono', monospace; padding: 2px 7px; border-radius: 6px; background: var(--gold-soft); color: var(--gold); white-space: nowrap; }
+.num { display: block; margin: 18px 0 2px; font: 400 clamp(64px, 16vw, 104px)/1 'IBM Plex Mono', monospace; letter-spacing: -.04em; color: var(--ink); }
+.sheet h1 { margin: 6px 0 8px; font: 400 clamp(26px, 4.4vw, 34px)/1.15 'Fraunces', serif; }
+.sheet .lead { margin: 0 0 18px; color: var(--muted); font-size: 15.5px; max-width: 52ch; }
+.choices { display: grid; gap: 8px; }
+.choices a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); text-decoration: none; font-size: 15px; transition: border-color .15s, background-color .15s; }
+.choices a:hover { border-color: var(--accent); }
+.choices b { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; border: 1px solid var(--line-strong); font: 500 13px 'IBM Plex Mono', monospace; flex: none; }
+.choices span { display: grid; }
+.choices small { color: var(--muted); font-size: 12.5px; }
+.choices a.best { border-color: var(--accent); background: var(--accent-soft); }
+.choices a.best small { color: var(--accent-ink); }
+.choices a.best b { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.choices .ic { margin-left: auto; color: var(--muted); }
+.hint { margin: 16px 0 0; font: 400 12.5px 'IBM Plex Mono', monospace; color: var(--muted); overflow-wrap: anywhere; }
+.hint code { color: var(--ink); }
+.foot { justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .choices a { transition: none; } }
+
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="logo-mark" viewBox="0 0 100 100"><path d="M43.12 6.54 L45.86 6.2 L47.08 1.09 L52.92 1.09 L54.14 6.2 L56.88 6.54 L59.6 7.06 L62.33 2.58 L67.89 4.38 L67.47 9.62 L69.98 10.8 L72.4 12.13 L76.39 8.71 L81.12 12.15 L79.1 17 L81.11 18.89 L83 20.9 L87.85 18.88 L91.29 23.61 L87.87 27.6 L89.2 30.02 L90.38 32.53 L95.62 32.11 L97.42 37.67 L92.94 40.4 L93.46 43.12 L93.8 45.86 L98.91 47.08 L98.91 52.92 L93.8 54.14 L93.46 56.88 L92.94 59.6 L97.42 62.33 L95.62 67.89 L90.38 67.47 L89.2 69.98 L87.87 72.4 L91.29 76.39 L87.85 81.12 L83 79.1 L81.11 81.11 L79.1 83 L81.12 87.85 L76.39 91.29 L72.4 87.87 L69.98 89.2 L67.47 90.38 L67.89 95.62 L62.33 97.42 L59.6 92.94 L56.88 93.46 L54.14 93.8 L52.92 98.91 L47.08 98.91 L45.86 93.8 L43.12 93.46 L40.4 92.94 L37.67 97.42 L32.11 95.62 L32.53 90.38 L30.02 89.2 L27.6 87.87 L23.61 91.29 L18.88 87.85 L20.9 83 L18.89 81.11 L17 79.1 L12.15 81.12 L8.71 76.39 L12.13 72.4 L10.8 69.98 L9.62 67.47 L4.38 67.89 L2.58 62.33 L7.06 59.6 L6.54 56.88 L6.2 54.14 L1.09 52.92 L1.09 47.08 L6.2 45.86 L6.54 43.12 L7.06 40.4 L2.58 37.67 L4.38 32.11 L9.62 32.53 L10.8 30.02 L12.13 27.6 L8.71 23.61 L12.15 18.88 L17 20.9 L18.89 18.89 L20.9 17 L18.88 12.15 L23.61 8.71 L27.6 12.13 L30.02 10.8 L32.53 9.62 L32.11 4.38 L37.67 2.58 L40.4 7.06 Z M87 50 A37 37 0 1 0 13 50 A37 37 0 1 0 87 50 Z" fill="var(--logo-g)" fill-rule="evenodd"/><g transform="translate(51.5 51.5) scale(0.5) translate(-46 -45)"><path d="M24 16 H54 C67 16 74 24 74 33 C74 40 70 45 65 48 C73 51 78 58 78 66 C78 76 70 84 57 84 H24 Z M36 27 V41 H52 C58 41 62 38 62 34 C62 30 58 27 52 27 Z M36 54 V73 H55 C62 73 66 69 66 63.5 C66 58 62 54 55 54 Z" fill="none" stroke="var(--logo-g)" stroke-width="6" stroke-linejoin="round"/><path d="M10 16 V84 M4 16 H16 M4 84 H16 M24 5 H78 M24 -1 V11 M78 -1 V11 M10 16 l-3.5 7 M10 16 l3.5 7 M10 84 l-3.5 -7 M10 84 l3.5 -7 M24 5 l7 -3.5 M24 5 l7 3.5 M78 5 l-7 -3.5 M78 5 l-7 3.5" fill="none" stroke="var(--logo-g2)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M49 26 Q49 34 57 34 Q49 34 49 42 Q49 34 41 34 Q49 34 49 26 Z" fill="var(--logo-au)"/><path d="M60 59.5 Q60 63.5 64 63.5 Q60 63.5 60 67.5 Q60 63.5 56 63.5 Q60 63.5 60 59.5 Z" fill="var(--logo-au)" opacity=".85"/></g></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+</svg>
+<a class="skip" href="#nf">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#logo-mark"/></svg><span><b>Project Bayaw</b><small>ABE board reviewer</small></span></a>
+  <button class="icon-btn" id="theme" aria-label="Toggle dark mode"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></button>
+</header>
+<main class="nf" id="nf">
+  <div class="sheet">
+    <div class="sheet-top"><span class="label">Item 404 · Page not found</span><span class="tag">Not in the reviewer</span></div>
+    <span class="num" aria-hidden="true">404</span>
+    <h1>This page isn't in the reviewer.</h1>
+    <p class="lead">The link may be old or mistyped. Pick where you want to go next.</p>
+    <nav class="choices" aria-label="Where to go">
+      <a class="best" href="/"><b>A</b><span>Back to the app<small>Your levels, mock exams and progress</small></span><svg class="ic" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+      <a href="/about/"><b>B</b><span>About the creator<small>Who built Project Bayaw</small></span><svg class="ic" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+      <a href="/privacy/"><b>C</b><span>Privacy notice<small>What we store and who can see it</small></span><svg class="ic" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+      <a href="/terms/"><b>D</b><span>Terms of use<small>The rules for using the reviewer</small></span><svg class="ic" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+    </nav>
+    <p class="hint">You asked for <code id="nf-path">/this-page</code></p>
+  </div>
+</main>
+<footer class="foot"><span>Free for ABE reviewees. Not affiliated with the PRC.</span></footer>
+<script>document.getElementById('nf-path').textContent = location.pathname;</script>
+<script>
+(() => {
+  const root = document.documentElement, b = document.getElementById('theme');
+  const icon = () => b.querySelector('use').setAttribute('href', root.classList.contains('dark') ? '#i-sun' : '#i-moon');
+  icon();
+  b.onclick = () => { root.classList.toggle('dark'); document.querySelector('meta[name="theme-color"]').content = root.classList.contains('dark') ? '#12150F' : '#F6F3EA'; try { localStorage.setItem('bayaw-theme', root.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {} icon(); };
+})();
+</script>
+</body>
+</html>

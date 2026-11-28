@@ -2888,7 +2888,7 @@ class AgriBoardApp {
         ${pick ? `<div class="hp-today">
           <svg class="ic" style="color:var(--gold)" aria-hidden="true"><use href="#i-file-text"/></svg>
           <span class="min-w-0"><span class="text-slate-400">Read today:</span> <b class="font-semibold">${esc(pick.code.replace(/^PNS\/(BAFS\/)?/, ''))} ${esc(pick.t)}</b> <span class="text-slate-400">· ${pick.q} question${pick.q === 1 ? '' : 's'}</span></span>
-          <a href="${esc(pick.url)}" target="_blank" rel="noopener" class="min-h-[34px] px-3 rounded-[10px] border border-rule bg-surface hover:border-emerald-500 text-[13px] font-semibold inline-flex items-center whitespace-nowrap">Open PDF</a>
+          <a href="${esc(pick.url)}" target="_blank" rel="noopener" class="min-h-[40px] px-3 rounded-[10px] border border-rule bg-surface hover:border-emerald-500 text-[13px] font-semibold inline-flex items-center whitespace-nowrap">Open PDF</a>
         </div>` : ''}
       </div>`;
   }
