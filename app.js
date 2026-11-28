@@ -812,6 +812,7 @@ class AgriBoardApp {
     regTab.setAttribute('aria-selected', String(isReg));
     codeWrap.classList.toggle('hidden', !isReg);
     submitBtn.textContent = isReg ? 'Create account' : 'Sign in';
+    document.getElementById('auth-agree')?.classList.toggle('hidden', !isReg);
     document.getElementById('auth-modal-title').textContent = isReg ? 'Create your account' : 'Welcome back';
     document.getElementById('auth-modal-sub').textContent = isReg
       ? 'Pick a username and password. Your progress saves to the cloud.'
@@ -3810,7 +3811,7 @@ class AgriBoardApp {
             ${r.notes ? `<div class="text-[13px] mt-1 whitespace-pre-line break-words">${esc(r.notes)}</div>` : ''}
           </div>
           <div class="ow-file-act">
-            ${r.fileUrl ? `<a href="${esc(r.fileUrl)}" target="_blank" rel="noopener" download="${esc(r.fileName)}" class="ow-btn sm"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download</a>` : ''}
+            ${!freed ? `<button onclick="app.adminFile('download', ${i})" class="ow-btn sm"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download</button>` : ''}
             ${!freed ? `<button onclick="app.adminFile('added', ${i})" title="Deletes the file from storage and keeps their count" class="ow-btn sm"><svg class="ic" aria-hidden="true"><use href="#i-circle-check"/></svg>Mark added</button>` : ''}
             <button onclick="app.adminFile('reward', ${i})" class="ow-btn sm"><svg class="ic" aria-hidden="true"><use href="#i-gift"/></svg>Reward</button>
             <button onclick="app.adminFile('delete', ${i})" aria-label="Delete file" class="ow-btn sm danger"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg></button>
@@ -3824,9 +3825,20 @@ class AgriBoardApp {
     if (act === 'contrib') { const c = this.owContribs?.[i]; if (c) this.adminQuickRewardReviewer(c.usernameKey, c.senderName); return; }
     const r = this.owFiles?.[i];
     if (!r) return;
+    if (act === 'download') return this.adminDownloadFile(r);
     if (act === 'added') return this.adminMarkReviewerAdded(r.id);
     if (act === 'delete') return this.adminDeleteReviewer(r.id);
     if (act === 'reward') return this.adminQuickRewardReviewer(r.usernameKey, r.senderName);
+  }
+
+  async adminDownloadFile(r) {
+    const win = window.open('', '_blank'); // opened before the await so pop-up blockers allow it
+    try {
+      const res = await this.apiCall('POST', { action: 'admin_file_link', filePath: r.filePath, fileName: r.fileName });
+      const data = await res.json();
+      if (data?.url) { if (win) win.location = data.url; else location.href = data.url; return; }
+      win?.close(); this.owToast(data?.error || 'Could not open the file.');
+    } catch (e) { win?.close(); this.owToast('Could not reach the server. Check your connection and try again.'); }
   }
 
   async adminMarkReviewerAdded(reviewerId) {

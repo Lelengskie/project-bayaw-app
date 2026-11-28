@@ -365,7 +365,6 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
         fileName: r.file_name,
         fileSize: r.file_size || 0,
         filePath: r.file_path || null,
-        fileUrl: r.file_url || null,
         status: r.status || 'pending',
         createdAt: r.created_at
       }));
@@ -384,6 +383,14 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
       }
       const contributors = Object.values(countMap).sort((a, b) => b.count - a.count);
       return okRes({ ok: true, reviewers: list, contributors, activeStorageBytes, activeFilesCount });
+    }
+
+    // Private bucket: storage rules only give the signed-in owner account a 5-minute download link
+    if (action === 'admin_file_link') {
+      const { data, error } = await sb.storage.from('reviewer-submissions')
+        .createSignedUrl(String(body.filePath || ''), 300, { download: String(body.fileName || '') || true });
+      if (error || !data?.signedUrl) return okRes({ ok: false, error: 'Could not open the file. Sign in with your owner account and try again.' });
+      return okRes({ ok: true, url: data.signedUrl });
     }
 
     if (action === 'admin_mark_reviewer_added' || action === 'admin_delete_reviewer') {
@@ -597,8 +604,6 @@ window.bayawUploadReviewer = async function(file, meta = {}) {
   });
   if (upErr) return { ok: false, error: upErr.message || 'Upload failed.' };
 
-  const { data: urlData } = sb.storage.from('reviewer-submissions').getPublicUrl(filePath);
-  const fileUrl = urlData?.publicUrl || '';
 
   const row = {
     id: `rev_${now}_${Math.random().toString(36).slice(2, 6)}`,
@@ -610,7 +615,7 @@ window.bayawUploadReviewer = async function(file, meta = {}) {
     file_name: file.name.slice(0, 120),
     file_size: file.size || 0,
     file_path: filePath,
-    file_url: fileUrl,
+    file_url: '',
     status: 'pending',
     created_at: now
   };
