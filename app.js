@@ -723,8 +723,10 @@ class AgriBoardApp {
         document.getElementById('auth-modal-sub').textContent = 'We upgraded account security. Sign in once with your usual password and your progress keeps saving.';
         setTimeout(() => document.getElementById('auth-password-input')?.focus(), 80);
       } else if (!this.user.loggedIn) {
-        this.openAuthModal('login');
+        if (this.hasAccountOnDevice()) this.openAuthModal('login');
+        else this.showWelcome();
       } else {
+        this.markAccountOnDevice();
         this.updateOwnerBadgeUI();
         this.syncUserToLeaderboard();
         this.sendHeartbeat();
@@ -773,9 +775,59 @@ class AgriBoardApp {
   }
 
   // ==================== CLOUD ACCOUNT SIGN IN / CREATE ACCOUNT / LOGOUT ====================
+  // Welcome page shows only on a device that has never signed in; everyone else gets the sign-in card.
+  hasAccountOnDevice() {
+    try { return localStorage.getItem('bayaw-has-account') === '1'; } catch (e) { return true; }
+  }
+
+  markAccountOnDevice() {
+    try { localStorage.setItem('bayaw-has-account', '1'); } catch (e) {}
+  }
+
+  showWelcome() {
+    const modal = document.getElementById('auth-modal');
+    modal.classList.remove('hidden');
+    document.getElementById('auth-card-wrap').classList.add('hidden');
+    document.getElementById('welcome').classList.remove('hidden');
+    this.welcomeSeen = true;
+    modal.scrollTop = 0;
+  }
+
+  showAuthCard(mode) {
+    this.openAuthModal(mode);
+    document.getElementById('auth-modal').scrollTop = 0;
+  }
+
+  answerWelcome(btn) {
+    const why = {
+      A: '21.6 hp would need about 640 rpm at the same torque.',
+      B: '14.5 hp matches only about 430 rpm at 240 N·m.',
+      C: '25.0 hp is more than 240 N·m can deliver at 540 rpm.',
+      D: 'Shaft power comes from torque and speed, then convert watts to horsepower (1 hp = 745.7 W).'
+    };
+    const pick = btn.dataset.c, ok = pick === 'D';
+    document.querySelectorAll('#welcome .wl-choices button').forEach(b => {
+      b.disabled = true;
+      if (b.dataset.c === 'D') b.classList.add('right');
+    });
+    if (!ok) btn.classList.add('wrong');
+    const v = document.getElementById('wl-verdict');
+    v.textContent = ok ? 'Correct' : 'Not quite. The answer is D';
+    v.classList.toggle('no', !ok);
+    document.getElementById('wl-why').textContent = why[pick];
+    const math = document.getElementById('wl-math');
+    if (window.katex) {
+      window.katex.render(String.raw`\begin{aligned} P &= \frac{2\pi N T}{60} \\ &= \frac{2\pi(540)(240)}{60} = 13{,}572\ \mathrm{W} \\ &= \frac{13{,}572}{745.7} \approx \mathbf{18.2\ hp} \end{aligned}`, math, { displayMode: true, throwOnError: false });
+    }
+    document.getElementById('wl-sol').hidden = false;
+  }
+
   openAuthModal(mode = 'login') {
     const modal = document.getElementById('auth-modal');
     if (modal) modal.classList.remove('hidden');
+    document.getElementById('welcome')?.classList.add('hidden');
+    document.getElementById('auth-card-wrap')?.classList.remove('hidden');
+    document.getElementById('auth-back-welcome')?.classList.toggle('hidden', !this.welcomeSeen);
     this.switchAuthTab(mode);
     setTimeout(() => {
       const u = document.getElementById('auth-username-input');
@@ -873,6 +925,7 @@ class AgriBoardApp {
           sessionStorage.setItem('bayaw_admin_passcode', accessCode);
         }
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.user)); } catch (e) {}
+        this.markAccountOnDevice();
         document.getElementById('auth-password-input').value = '';
         document.getElementById('auth-access-code-input').value = '';
         document.getElementById('auth-modal').classList.add('hidden');
