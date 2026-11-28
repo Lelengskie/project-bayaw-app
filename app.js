@@ -757,6 +757,7 @@ class AgriBoardApp {
   setupKeyboardShortcuts() {
     window.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.key === 'Escape' && this.focusMode) { this.toggleFocusMode(false); return; }
       const dashVisible = !document.getElementById('view-dashboard').classList.contains('hidden');
       if (!dashVisible) return;
 
@@ -1207,8 +1208,8 @@ class AgriBoardApp {
       completedLevels++;
     }
     const totalLevelsWithPs = regTotalLevels + (hasPs ? 1 : 0);
-    const pct = area.totalItems > 0 ? (mastered / area.totalItems) * 100 : 0;
-    return { total: area.totalItems, mastered, learning, completedLevels, totalLevels: totalLevelsWithPs, pct };
+    const pct = area.items.length > 0 ? (mastered / area.items.length) * 100 : 0;
+    return { total: area.items.length, mastered, learning, completedLevels, totalLevels: totalLevelsWithPs, pct };
   }
 
   getLevelStats(areaId, levelNum) {
@@ -1653,6 +1654,15 @@ class AgriBoardApp {
 
   exitProblemSolvingMode() {
     this.selectStudyLevel(this.activeStudyArea || 1, this.activeStudyLevel || 1);
+  }
+
+  // Focus mode: hides the header, PC sidebar and phone tab bar while reviewing; a floating pill (or Esc) brings them back.
+  toggleFocusMode(on = !this.focusMode) {
+    this.focusMode = on;
+    document.body.classList.toggle('focus-mode', on);
+    const exit = document.getElementById('focus-exit');
+    exit.hidden = !on;
+    (on ? exit : document.getElementById('btn-focus'))?.focus();
   }
 
   // Tablet mode: Problem Solving only. Hides the right column and shows scratch paper (notes-pad.js).
