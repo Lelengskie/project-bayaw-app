@@ -250,7 +250,7 @@
           resumeBox.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div class="text-xs font-extrabold text-amber-300"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg> Unfinished Exam Auto-Saved!</div>
+                <div class="text-xs font-extrabold text-amber-300"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg> Unfinished exam saved</div>
                 <div class="text-xs text-slate-200 mt-0.5">
                   <strong>${a.short} (${s.tier === 'full' ? '100-Item Full' : '50-Item Quick'})</strong> • Answered ${answered}/${s.items.length} • Time Left: <span class="font-mono text-amber-300">${formatHMS(s.remainingSec)}</span>
                 </div>
@@ -301,7 +301,7 @@
                 Includes full <strong>100-item PRC TOS-weighted Area 1 (4h), Area 2 (5h), and Area 3 (6h)</strong> exams, multi-session <strong>3-Area Official Board Run</strong>, automated <strong>PRC GWA Grading (32% / 32% / 36% • ≥70% Passing & ≥50% Floor)</strong>, and your <strong>Shareable PRC Report of Rating Card</strong>.
               </p>
               <div class="inline-block px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs font-bold text-amber-200">
-                <svg class="ic" aria-hidden="true"><use href="#i-crown"/></svg> Ask the Owner (Bryan) to grant you Full Mock Exam access from the Owner Panel!
+                <svg class="ic" aria-hidden="true"><use href="#i-crown"/></svg> Ask the owner (Bryan) to give your account full mock exam access.
               </div>
             </div>
           `;
@@ -374,7 +374,7 @@
       const histBox = document.getElementById('mock-history-list');
       if (histBox) {
         if (!this.history.length) {
-          histBox.innerHTML = `<div class="text-xs text-slate-400 py-2">No mock exams completed yet. Take a Free 50-Item Quick Mock above to see your first PRC TOS diagnostic!</div>`;
+          histBox.innerHTML = `<div class="st sm"><div class="st-seal"><svg class="ic" aria-hidden="true"><use href="#i-clipboard-list"/></svg></div><h3>No mock exams yet</h3><p>Take the free 50-item quick mock to get your first PRC TOS breakdown.</p><div class="st-acts"><button onclick="document.getElementById('mock-quick-grid')?.scrollIntoView({behavior:'smooth',block:'center'})" class="st-btn primary">Start quick mock</button></div></div>`;
         } else {
           histBox.innerHTML = this.history.slice(0, 12).map(h => {
             const passed = h.pct >= 70;
@@ -930,7 +930,7 @@
                 </div>
               `).join('')}
             </div>
-            <div class="text-xs font-mono text-slate-500 pt-2">Verified on project-bayaw-app.site • Screenshot & share your board readiness!</div>
+            <div class="text-xs font-mono text-slate-500 pt-2">Verified on project-bayaw-app.site • Screenshot and share your board readiness</div>
           </div>
         `;
         if (tosEl) tosEl.innerHTML = '';
@@ -1013,7 +1013,9 @@
       });
 
       if (!items.length) {
-        listEl.innerHTML = `<div class="text-xs text-emerald-300 font-bold py-4 text-center"><svg class="ic" aria-hidden="true"><use href="#i-party-popper"/></svg> No items in this filter!</div>`;
+        listEl.innerHTML = this.reviewFilter === 'flagged'
+          ? `<div class="st sm"><div class="st-seal"><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg></div><h3>No flagged items</h3><p>You didn't flag any items in this exam.</p><div class="st-acts"><button onclick="bayawMock.setReviewFilter('all')" class="st-btn">Show all items</button></div></div>`
+          : `<div class="st sm ok"><div class="st-seal"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></div><h3>No missed items</h3><p>You answered every item correctly.</p><div class="st-acts"><button onclick="bayawMock.setReviewFilter('all')" class="st-btn">Show all items</button></div></div>`;
         return;
       }
 

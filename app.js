@@ -101,6 +101,7 @@ class AgriBoardApp {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.user));
     } catch (e) {}
+    if (!navigator.onLine) this.offlineDirty = true;
     this.updateAllProgressWidgets();
     this.scheduleLeaderboardSync();
   }
@@ -145,17 +146,20 @@ class AgriBoardApp {
           this.updateOwnerBadgeUI();
         }
         if (!document.getElementById('view-leaderboards')?.classList.contains('hidden')) await this.fetchLiveLeaderboard();
+        return true;
       }
     } catch (e) {
       // Offline / local server fallback handled gracefully
     }
+    return false;
   }
 
   async fetchLiveLeaderboard() {
     try {
       const res = await this.apiCall('GET');
-      if (!res.ok) return;
+      if (!res.ok) return this.leaderboardFailed();
       const data = await res.json();
+      this.lbError = false;
       if (data && Array.isArray(data.progression)) {
         this.liveLeaderboard = {
           totalReviewees: data.totalReviewees || data.progression.length,
@@ -188,8 +192,21 @@ class AgriBoardApp {
         }
       }
     } catch (e) {
-      // Running locally without Netlify Functions
+      this.leaderboardFailed();
     }
+  }
+
+  // Only shows the error when the board never loaded; a failed refresh keeps the last good board
+  leaderboardFailed() {
+    if (this.liveLeaderboard.connected) return;
+    this.lbError = true;
+    if (!document.getElementById('view-leaderboards')?.classList.contains('hidden')) this.renderLeaderboards();
+  }
+
+  retryLeaderboard() {
+    this.lbError = false;
+    this.renderLeaderboards();
+    this.fetchLiveLeaderboard();
   }
 
   updateOwnerBadgeUI() {
@@ -662,7 +679,22 @@ class AgriBoardApp {
     return src.startsWith('/images/') ? '.' + src : src;
   }
 
+  // Offline strip + one catch-up sync on reconnect (browser events only, no polling)
+  watchConnection() {
+    const strip = document.getElementById('net-strip');
+    const set = () => { if (strip) strip.hidden = navigator.onLine; };
+    window.addEventListener('offline', set);
+    window.addEventListener('online', async () => {
+      set();
+      let synced = false;
+      if (this.offlineDirty) { this.offlineDirty = false; synced = await this.syncUserToLeaderboard(); }
+      this.owToast(synced ? 'Back online. Your progress is synced.' : 'Back online.');
+    });
+    set();
+  }
+
   async init() {
+    this.watchConnection();
     try {
       const res = await fetch('./abe_database.json?v=20261129a');
       this.db = await res.json();
@@ -709,8 +741,13 @@ class AgriBoardApp {
       });
     } catch (err) {
       document.getElementById('loading-overlay').innerHTML = `
-        <div class="text-rose-400 font-bold text-lg">Failed to load abe_database.json</div>
-        <p class="text-xs text-slate-400">${err.message}</p>
+        <div class="st err" role="alert">
+          <div class="st-seal"><svg class="ic" aria-hidden="true"><use href="#i-wifi-off"/></svg></div>
+          <h3>Could not load the question bank</h3>
+          <p>Check your internet connection, then try again. Your saved progress is safe.</p>
+          <div class="st-acts"><button onclick="location.reload()" class="st-btn primary"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg> Try again</button></div>
+          <div class="st-why">Reason: ${this.escapeHtml(err.message || 'unknown error')}</div>
+        </div>
       `;
     }
   }
@@ -2546,6 +2583,15 @@ class AgriBoardApp {
   renderFullBoard(progPlayers, pvpPlayers) {
     const el = document.getElementById('lb-board');
     if (!el) return;
+    if (!this.liveLeaderboard.connected) {
+      el.innerHTML = this.lbError
+        ? `<div class="panel st err" role="alert"><div class="st-seal"><svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg></div>
+            <h3>The leaderboard didn't load</h3><p>Your own progress is saved. The board shows again when the connection is back.</p>
+            <div class="st-acts"><button onclick="app.retryLeaderboard()" class="st-btn"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg> Try again</button></div></div>`
+        : `<div class="panel" aria-busy="true" aria-label="Loading leaderboard"><div class="sk-pod">${[40, 48, 40].map((d, i) => `<div${i === 1 ? ' style="padding-top:26px"' : ''}><span class="sk" style="width:${d}px;height:${d}px;border-radius:50%"></span><span class="sk" style="width:70%;height:10px"></span><span class="sk" style="width:45%;height:10px"></span></div>`).join('')}</div>
+            <div class="sk-rows">${[60, 48, 55, 42].map(w => `<div class="sk-row"><span class="sk" style="height:10px"></span><span class="sk" style="width:32px;height:32px;border-radius:50%"></span><span class="sk" style="height:10px;width:${w}%"></span><span class="sk" style="height:10px"></span></div>`).join('')}</div></div>`;
+      return;
+    }
     const esc = (s) => this.escapeHtml(s);
     const board = this.lbBoard || 'prog', filter = this.lbFilter || 'all';
     const isOnline = (p) => p.isUser || (!!p.lastActiveAt && Date.now() - p.lastActiveAt <= 180000);
@@ -3004,12 +3050,13 @@ class AgriBoardApp {
 
     if (!this.weakTopicsCache.length) {
       box.innerHTML = `
-        <div class="py-10 text-center space-y-2">
-          <svg class="ic text-slate-400" style="width:28px;height:28px" aria-hidden="true"><use href="#i-target"/></svg>
-          <div class="text-sm font-semibold text-white">${seenTotal < 5 ? 'Answer a few questions first' : 'No weak topics yet'}</div>
-          <div class="text-sm text-slate-400 max-w-sm mx-auto">${seenTotal < 5
+        <div class="st">
+          <div class="st-seal"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg></div>
+          <h3>${seenTotal < 5 ? 'Answer a few questions first' : 'No weak topics yet'}</h3>
+          <p>${seenTotal < 5
             ? 'Study or take a mock exam. Topics where you miss questions will show up here.'
-            : 'You have not missed any questions in a topic you studied (5 or more questions). Keep going.'}</div>
+            : 'You have not missed any questions in a topic you studied (5 or more questions). Keep going.'}</p>
+          <div class="st-acts"><button onclick="app.continueStudying()" class="st-btn">Continue studying</button></div>
         </div>`;
       return;
     }
@@ -3139,11 +3186,24 @@ class AgriBoardApp {
     try {
       const res = await this.apiCall('POST', { action: 'chat_list', since });
       const data = await res.json();
-      if (!res.ok || !Array.isArray(data.messages)) return;
+      if (!res.ok || !Array.isArray(data.messages)) return this.chatFailed();
       if (since && data.messages.length === 0) return;
       this.chatMessages = [...have, ...data.messages].slice(-50);
       this.renderGlobalChat(this.chatMessages);
-    } catch (e) {}
+    } catch (e) { this.chatFailed(); }
+  }
+
+  // Only when chat never loaded; a failed refresh keeps the messages already shown
+  chatFailed() {
+    if (this.chatMessages) return;
+    const html = `<div class="st sm err" role="alert"><div class="st-seal"><svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg></div><h3>Chat didn't load</h3><p>Check your connection and try again.</p><div class="st-acts"><button onclick="app.retryChat()" class="st-btn"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg> Try again</button></div></div>`;
+    ['global-chat-messages', 'mobile-chat-messages'].forEach(id => { const b = document.getElementById(id); if (b) b.innerHTML = html; });
+  }
+
+  retryChat() {
+    const html = document.getElementById('chat-loading-tpl')?.innerHTML || '';
+    ['global-chat-messages', 'mobile-chat-messages'].forEach(id => { const b = document.getElementById(id); if (b) b.innerHTML = html; });
+    this.loadGlobalChat(true);
   }
 
   // ==================== STUDY GROUP ====================
@@ -3482,7 +3542,7 @@ class AgriBoardApp {
     if (boxes.length === 0) return;
 
     const html = (!messages || messages.length === 0)
-      ? `<div class="text-slate-500 text-xs text-center py-6">No messages yet. Say hello. <svg class="ic" aria-hidden="true"><use href="#i-hand"/></svg></div>`
+      ? `<div class="st sm"><div class="st-seal"><svg class="ic" aria-hidden="true"><use href="#i-message-circle"/></svg></div><h3>No messages yet</h3><p>Start the conversation. Be kind, keep it about the board exam.</p></div>`
       : messages.map(m => {
         const badge = m.isOwner
           ? `<span class="px-1 py-0.2 rounded bg-amber-400 text-on-accent font-black text-xs">OWNER</span>`
