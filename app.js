@@ -1368,7 +1368,7 @@ class AgriBoardApp {
     const s2 = this.getAreaStats(2);
     const s3 = this.getAreaStats(3);
     const totalMastered = s1.mastered + s2.mastered + s3.mastered;
-    const totalItems = this.allItemsFlat.length || 4579;
+    const totalItems = this.allItemsFlat.length || 4571;
     const overallPct = (totalMastered / totalItems) * 100;
 
     // Header
@@ -2179,7 +2179,7 @@ class AgriBoardApp {
       remaining: sharedDeck.length,
       cleared: 0,
       lapses: 0,
-      status: 'Live Opponent Connected!'
+      status: 'Opponent connected'
     };
 
     const settings = document.getElementById('pvp-lobby-settings');
@@ -2221,9 +2221,9 @@ class AgriBoardApp {
         const oppLap = oppIsP1 ? m.p1_lapses : m.p2_lapses;
 
         if (oppLap > this.pvpOpponent.lapses) {
-          this.pvpOpponent.status = '<svg class="ic" aria-hidden="true"><use href="#i-circle-x"/></svg> Lapsed! Card cycled back';
+          this.pvpOpponent.status = '<svg class="ic" aria-hidden="true"><use href="#i-circle-x"/></svg> Missed a card';
         } else if (oppClr > this.pvpOpponent.cleared) {
-          this.pvpOpponent.status = `Cleared ${oppClr}/${this.pvpTotalCards}!`;
+          this.pvpOpponent.status = `Cleared ${oppClr}/${this.pvpTotalCards}`;
         }
         this.pvpOpponent.remaining = oppRem ?? this.pvpTotalCards;
         this.pvpOpponent.cleared = oppClr || 0;
@@ -2368,8 +2368,8 @@ class AgriBoardApp {
 
     document.getElementById('pvp-card-container').classList.add('hidden');
     document.getElementById('pvp-result-box').classList.remove('hidden');
-    document.getElementById('pvp-result-badge').innerHTML = won ? '<svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg> VICTORY • DECK CLEARED FIRST!' : '<svg class="ic" aria-hidden="true"><use href="#i-swords"/></svg> DEFEAT • OPPONENT FINISHED FIRST';
-    document.getElementById('pvp-result-title').textContent = won ? `Deck Cleared in ${elapsed.toFixed(1)}s!` : `${this.pvpOpponent.name} Won!`;
+    document.getElementById('pvp-result-badge').innerHTML = won ? '<svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg> VICTORY · YOU CLEARED THE DECK FIRST' : '<svg class="ic" aria-hidden="true"><use href="#i-swords"/></svg> DEFEAT · OPPONENT FINISHED FIRST';
+    document.getElementById('pvp-result-title').textContent = won ? `Deck cleared in ${elapsed.toFixed(1)}s` : `${this.pvpOpponent.name} won`;
     document.getElementById('pvp-result-subtitle').textContent = won
       ? `You outpaced ${this.pvpOpponent.name} (${this.pvpOpponent.remaining} cards left in their deck).`
       : `You had ${this.pvpPlayerQueue.length} cards left. Missed cards were added to your Anki SRS queue.`;
@@ -2498,7 +2498,7 @@ class AgriBoardApp {
           <td class="py-1.5 text-right font-mono text-amber-300">${(p.xp || 0).toLocaleString()}</td>
         </tr>
       `).join('')
-      : `<tr><td colspan="6" class="py-4 text-center text-slate-400 text-xs">No reviewees yet. Start studying to claim #1!</td></tr>`;
+      : `<tr><td colspan="6" class="py-4 text-center text-slate-400 text-xs">No reviewees yet. Start studying to take the top spot.</td></tr>`;
 
     const pvpRowsHtml = pvpPlayers.length > 0
       ? pvpPlayers.map((p, i) => {
@@ -2525,7 +2525,7 @@ class AgriBoardApp {
           </tr>
         `;
       }).join('')
-      : `<tr><td colspan="5" class="py-4 text-center text-slate-400 text-xs">Finish a 1v1 PvP match to rank on the real PvP board!</td></tr>`;
+      : `<tr><td colspan="5" class="py-4 text-center text-slate-400 text-xs">Finish a 1v1 PvP match to appear on this board.</td></tr>`;
 
     const sideProg = document.getElementById('side-lb-prog-body');
     const sidePvp = document.getElementById('side-lb-pvp-body');
@@ -3482,7 +3482,7 @@ class AgriBoardApp {
     if (boxes.length === 0) return;
 
     const html = (!messages || messages.length === 0)
-      ? `<div class="text-slate-500 text-xs text-center py-6">No messages yet. Say hi! <svg class="ic" aria-hidden="true"><use href="#i-hand"/></svg></div>`
+      ? `<div class="text-slate-500 text-xs text-center py-6">No messages yet. Say hello. <svg class="ic" aria-hidden="true"><use href="#i-hand"/></svg></div>`
       : messages.map(m => {
         const badge = m.isOwner
           ? `<span class="px-1 py-0.2 rounded bg-amber-400 text-on-accent font-black text-xs">OWNER</span>`
@@ -3581,7 +3581,7 @@ class AgriBoardApp {
     try {
       const res = await this.apiCall('POST', { action: 'feedback_submit', name: this.user.name || 'Guest', category: cat, message });
       if (res.ok) {
-        st.textContent = 'Sent to the Owner! Thank you for helping improve Project Bayaw App.';
+        st.textContent = 'Sent to the owner. Thank you for helping improve Project Bayaw App.';
         st.className = 'text-xs font-semibold text-emerald-400';
         st.classList.remove('hidden');
         if (msgEl) msgEl.value = '';
@@ -3697,7 +3697,7 @@ class AgriBoardApp {
         notes
       });
       if (res.ok) {
-        st.textContent = 'Uploaded! Thank you for sharing — the Owner can now download it and credit your contribution.';
+        st.textContent = 'Uploaded. Thank you for sharing. The owner can now download it and credit you.';
         st.className = 'text-xs font-semibold text-emerald-400';
         setTimeout(() => this.closeSubmitReviewerModal(), 1600);
       } else {

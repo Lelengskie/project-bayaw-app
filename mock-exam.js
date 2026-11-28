@@ -220,7 +220,7 @@
           badge.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-crown"/></svg> OWNER — Full 100-Item PRC Board Exam Unlocked';
         } else if (unlocked) {
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-xs font-black text-emerald-300';
-          badge.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-circle-check"/></svg> FULL BOARD MOCK UNLOCKED (Owner Granted)';
+          badge.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-circle-check"/></svg> FULL BOARD MOCK UNLOCKED · GIVEN BY THE OWNER';
         } else {
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/45 text-xs font-extrabold text-sky-200';
           badge.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg> 50-Item Quick Mocks FREE • Full 100-Item Board Mock is Owner-Granted';
@@ -320,7 +320,7 @@
               <div class="rounded-xl p-4 border ${passed ? 'bg-emerald-950/50 border-emerald-400/50' : 'bg-rose-950/45 border-rose-400/50'} flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div class="text-xs font-black uppercase tracking-wider ${passed ? 'text-emerald-300' : 'text-rose-300'}">
-                    ${passed ? '<svg class="ic" aria-hidden="true"><use href="#i-party-popper"/></svg> OFFICIAL PRC BOARD RUN: PASSED!' : (floorFail && gwa >= 70 ? '<svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg> FAILED — SUBJECT BELOW 50% FLOOR' : '<svg class="ic" aria-hidden="true"><use href="#i-circle-x"/></svg> OFFICIAL PRC BOARD RUN: FAILED')}
+                    ${passed ? '<svg class="ic" aria-hidden="true"><use href="#i-party-popper"/></svg> OFFICIAL PRC BOARD RUN: PASSED' : (floorFail && gwa >= 70 ? '<svg class="ic" aria-hidden="true"><use href="#i-triangle-alert"/></svg> FAILED — SUBJECT BELOW 50% FLOOR' : '<svg class="ic" aria-hidden="true"><use href="#i-circle-x"/></svg> OFFICIAL PRC BOARD RUN: FAILED')}
                   </div>
                   <div class="text-2xl font-black font-mono text-white mt-0.5">GWA: ${gwa.toFixed(2)}%</div>
                   <div class="text-xs text-slate-300">Area 1: ${r1.pct.toFixed(1)}% (×0.32) • Area 2: ${r2.pct.toFixed(1)}% (×0.32) • Area 3: ${r3.pct.toFixed(1)}% (×0.36)</div>
