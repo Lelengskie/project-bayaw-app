@@ -241,7 +241,7 @@ class AgriBoardApp {
   }
 
   // Resolves to true / the typed or picked value, or null when cancelled
-  owAsk({ title, body = '', ok = 'Confirm', danger = false, input = null, options = null }) {
+  owAsk({ title, body = '', ok = 'Confirm', danger = false, input = null, options = null, cancel = true }) {
     return new Promise(resolve => {
       document.getElementById('ow-ask')?.remove();
       const wrap = document.createElement('div');
@@ -252,7 +252,7 @@ class AgriBoardApp {
         ${input ? `<input class="ow-field mt-3" type="${input.type || 'text'}" autocomplete="off" />` : ''}
         ${options ? `<select class="ow-field mt-3">${options.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select>` : ''}
         <div class="ow-ask-err hidden text-[13px] text-rose-400 mt-2"></div>
-        <div class="flex justify-end gap-2 mt-4"><button class="ow-btn" data-a="no">Cancel</button><button class="ow-btn ${danger ? 'danger solid' : 'primary'}" data-a="ok"></button></div>
+        <div class="flex justify-end gap-2 mt-4">${cancel ? '<button class="ow-btn" data-a="no">Cancel</button>' : ''}<button class="ow-btn ${danger ? 'danger solid' : 'primary'}" data-a="ok"></button></div>
       </div>`;
       wrap.querySelector('h2').textContent = title;
       wrap.querySelector('p').textContent = body;
@@ -870,14 +870,14 @@ class AgriBoardApp {
           window.bayawSignOut?.();
           this.user = this.loadUserState();
           this.openAuthModal('login');
-          alert(`🔒 ${data.reason || 'Your access has ended.'}`);
+          this.owAsk({ title: 'Your access has ended', body: data.reason || 'Ask the owner for a new access code to keep reviewing.', ok: 'OK', cancel: false });
         }
       }
     } catch (e) {}
   }
 
   async logoutAccount() {
-    if (!confirm('Sign out of your account? Your progress is safely saved in the cloud — you can log back in anytime on any device!')) return;
+    if (!await this.owAsk({ title: 'Sign out?', body: 'Your progress is saved in the cloud. Sign back in anytime, on any device.', ok: 'Sign out' })) return;
     // Push one final cloud sync before signing out
     await this.syncUserToLeaderboard();
     localStorage.removeItem(STORAGE_KEY);
@@ -948,7 +948,7 @@ class AgriBoardApp {
         this.updateAllProgressWidgets();
         this.renderStudyCard();
         this.renderLevelTiles();
-        alert('✅ Reset Code verified! Your local & cloud progress have both been reset to 0.');
+        this.owToast('Reset code accepted. Your progress is back to zero.');
       } else {
         err.textContent = data.error || 'Invalid Reset Code. Please ask the Owner for a valid code.';
         err.classList.remove('hidden');
@@ -2087,7 +2087,7 @@ class AgriBoardApp {
       });
       const data = await res.json();
       if (!res.ok || !data.ok || !data.match) {
-        alert(data.error || 'Could not start matchmaking. Make sure the pvp_matches table was created in Supabase!');
+        this.owToast(data.error || 'Could not start matchmaking. Please try again.');
         this.cancelFindingMatch();
         return;
       }
@@ -2116,7 +2116,7 @@ class AgriBoardApp {
         } catch (e) {}
       }, 1500);
     } catch (err) {
-      alert('Network error starting matchmaking.');
+      this.owToast('Could not reach the server. Check your connection and try again.');
       this.cancelFindingMatch();
     }
   }
@@ -3364,10 +3364,10 @@ class AgriBoardApp {
     try {
       const res = await this.apiCall('POST', body);
       const data = await res.json();
-      if (!res.ok || data?.ok === false) { alert(data?.error || 'Something went wrong. Please try again.'); return null; }
+      if (!res.ok || data?.ok === false) { this.owToast(data?.error || 'Something went wrong. Please try again.'); return null; }
       return data;
     } catch (e) {
-      alert('Could not reach the server. Check your connection and try again.');
+      this.owToast('Could not reach the server. Check your connection and try again.');
       return null;
     }
   }
@@ -3387,7 +3387,7 @@ class AgriBoardApp {
   async createGroup() {
     const name = (document.getElementById('group-new-name')?.value || '').trim();
     const school = (document.getElementById('group-new-school')?.value || '').trim();
-    if (name.length < 3) { alert('Group name must be 3 to 30 characters.'); return; }
+    if (name.length < 3) { this.owToast('Group name must be 3 to 30 characters.'); return; }
     // The server checks the streak from saved progress, so save first
     clearTimeout(this.syncDebounceTimer);
     await this.syncUserToLeaderboard();
@@ -3396,19 +3396,19 @@ class AgriBoardApp {
   }
 
   async leaveGroup() {
-    if (!confirm('Leave your study group? You can join again with an invite code.')) return;
+    if (!await this.owAsk({ title: 'Leave your study group?', body: 'You can join again with an invite code.', ok: 'Leave group', danger: true })) return;
     if (await this.groupPost({ action: 'group_leave' })) await this.groupChanged();
   }
 
   async kickMember(id) {
     const m = this.groupData().mine?.members.find(x => x.id === id);
-    if (!m || !confirm(`Remove ${m.name || 'this member'} from the group?`)) return;
+    if (!m || !await this.owAsk({ title: `Remove ${m.name || 'this member'} from the group?`, body: 'They can rejoin with an invite code.', ok: 'Remove', danger: true })) return;
     if (await this.groupPost({ action: 'group_kick', memberId: id })) await this.groupChanged();
   }
 
   async deleteGroup(id) {
     const g = this.groupData().list.find(x => x.id === id);
-    if (!g || !confirm(`Delete the study group "${g.name}"? Its ${g.members.length} member(s) will be removed from it.`)) return;
+    if (!g || !await this.owAsk({ title: `Delete "${g.name}"?`, body: `Its ${g.members.length} member${g.members.length === 1 ? '' : 's'} will be removed from it. This cannot be undone.`, ok: 'Delete group', danger: true })) return;
     if (await this.groupPost({ action: 'group_delete', groupId: id })) await this.groupChanged();
   }
 
@@ -3511,7 +3511,7 @@ class AgriBoardApp {
     const text = (inp.value || '').trim();
     if (!text) return;
     if (!this.user.loggedIn || !this.user.name) {
-      alert('Please sign in first to chat.');
+      this.openAuthModal('login');
       return;
     }
     inp.value = '';
@@ -3964,6 +3964,6 @@ AgriBoardApp.prototype.installApp = async function () {
     deferredInstall = null;
     showInstall(false);
   } else if (isIos) {
-    alert('To install on iPhone/iPad: tap the Share button in Safari, then "Add to Home Screen".');
+    app.owAsk({ title: 'Install on iPhone or iPad', body: 'In Safari, tap the Share button, then "Add to Home Screen".', ok: 'Got it', cancel: false });
   }
 };

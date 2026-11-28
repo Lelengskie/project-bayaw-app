@@ -515,18 +515,18 @@
       });
     },
 
-    startExam(areaId, tier = 'quick', isBoardRun = false) {
+    async startExam(areaId, tier = 'quick', isBoardRun = false) {
       if (tier === 'full' && !this.hasFullAccess()) {
-        alert('🔒 Full 100-Item PRC Board Exam is Owner-Granted. Ask Bryan in Global Chat or Messenger to unlock it for your account!');
+        window.app.owAsk({ title: 'The full board exam is locked', body: 'The full 100-item PRC board exam is given by the owner. Ask Bryan in Global Chat or Messenger to unlock it for your account.', ok: 'OK', cancel: false });
         return;
       }
       if (this.activeSession && this.activeSession.items?.length) {
-        if (!confirm('You have an unfinished mock exam auto-saved. Start a brand new one and replace it?')) return;
+        if (!await window.app.owAsk({ title: 'Start a new mock exam?', body: 'You have an unfinished mock exam saved. A new one replaces it.', ok: 'Start new', danger: true })) return;
       }
       const cfg = PRC_AREAS[areaId];
       const items = this.buildTosExamItems(areaId, tier);
       if (!items.length) {
-        alert('Question bank is still loading. Please wait a moment and try again.');
+        window.app.owToast('The question bank is still loading. Try again in a moment.');
         return;
       }
       const totalSec = Math.round((tier === 'full' ? cfg.fullHours : cfg.quickHours) * 3600);
@@ -555,8 +555,8 @@
       this.enterArena();
     },
 
-    discardSession() {
-      if (!confirm('Discard your unfinished mock exam?')) return;
+    async discardSession() {
+      if (!await window.app.owAsk({ title: 'Discard your unfinished mock exam?', body: 'Your answers so far will be lost.', ok: 'Discard', danger: true })) return;
       this.stopTimer();
       this.activeSession = null;
       this.saveLocalSession();
@@ -598,7 +598,7 @@
         if (this.activeSession.remainingSec % 5 === 0) this.saveLocalSession();
         if (this.activeSession.remainingSec <= 0) {
           this.stopTimer();
-          alert('⏱️ Time is up! Submitting your PRC Mock Exam automatically.');
+          window.app.owToast('Time is up. Your mock exam was submitted.');
           this.submitExam(true);
         }
       }, 1000);
@@ -758,15 +758,15 @@
       this.openLobby();
     },
 
-    submitExam(auto = false) {
+    async submitExam(auto = false) {
       const s = this.activeSession;
       if (!s) return;
       const unanswered = s.items.length - Object.keys(s.answers).length;
       if (!auto) {
         const msg = unanswered > 0
-          ? `You still have ${unanswered} unanswered item(s). Submit your PRC Mock Exam now?`
-          : 'Submit your PRC Mock Exam and compute your official rating?';
-        if (!confirm(msg)) return;
+          ? `You still have ${unanswered} unanswered item${unanswered === 1 ? '' : 's'}. They count as wrong.`
+          : 'Your rating is computed right away.';
+        if (!await window.app.owAsk({ title: 'Submit your mock exam?', body: msg, ok: 'Submit' })) return;
       }
 
       this.stopTimer();
@@ -857,8 +857,8 @@
       this.renderResults();
     },
 
-    resetBoardRun() {
-      if (!confirm('Start a fresh 3-Area PRC Board Exam Run?')) return;
+    async resetBoardRun() {
+      if (!await window.app.owAsk({ title: 'Start a fresh 3-area board run?', body: 'Your current run results are cleared.', ok: 'Start fresh', danger: true })) return;
       this.boardRun = null;
       this.saveBoardRun();
       this.renderLobby();
