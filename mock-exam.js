@@ -851,6 +851,7 @@
       }
 
       this.lastResult = result;
+      if (result.pct >= 70) window.bayawSfx?.play('mock');
       this.activeSession = null;
       this.saveLocalSession();
       this.reviewFilter = 'missed';

@@ -1263,6 +1263,7 @@ class AgriBoardApp {
     if (before < d.goal && d.count >= d.goal) {
       d.streak = d.lastHit === this.localDay(-1) ? (d.streak || 0) + 1 : 1;
       d.lastHit = this.localDay();
+      setTimeout(() => window.bayawSfx?.play('streak'), 500); // after the rating sound
     }
   }
 
@@ -1824,6 +1825,7 @@ class AgriBoardApp {
     const card = this.currentDeck[this.currentCardIdx];
     const chosen = card.choices[choiceIdx];
     const isCorrect = chosen === card.answer;
+    window.bayawSfx?.play(isCorrect ? 'correct' : 'wrong');
     if (!isCorrect) {
       const r = this.user.srs[card.id] || (this.user.srs[card.id] = { status: 'learning', lastRating: 'again', interval: 0, due: Date.now(), reps: 0 });
       r.misses = (r.misses || 0) + 1;
@@ -1940,6 +1942,8 @@ class AgriBoardApp {
     const prev = this.user.srs[card.id] || { status: 'new', interval: 0, reps: 0 };
     const now = Date.now();
     const DAY_MS = 86400000;
+    const deckDone = () => this.currentDeck.every(it => this.user.srs[it.id]?.status === 'mastered');
+    const wasDone = deckDone();
 
     if ((rating === 'again' || rating === 'hard') && this.missCountedFor !== card.id) prev.misses = (prev.misses || 0) + 1;
     this.missCountedFor = null;
@@ -1975,6 +1979,7 @@ class AgriBoardApp {
     }
 
     this.user.srs[card.id] = prev;
+    window.bayawSfx?.play(!wasDone && deckDone() ? 'level' : 'rated');
     this.countAnswered(1);
     this.saveUserState();
     this.renderLevelTiles();
@@ -2242,6 +2247,7 @@ class AgriBoardApp {
 
   launchRealPvpArena(match) {
     this.pvpSearching = false;
+    window.bayawSfx?.play('found');
     this.clearPvpTimers();
 
     // Build exact same shuffled deck for both real players using match.deck_seed
@@ -2401,6 +2407,7 @@ class AgriBoardApp {
   answerPvpCard(choiceIdx) {
     if (!this.pvpActive || this.pvpLocked || this.pvpPlayerQueue.length === 0) return;
     const card = this.pvpPlayerQueue[0];
+    window.bayawSfx?.play(card.choices[choiceIdx] === card.answer ? 'correct' : 'wrong');
     if (card.choices[choiceIdx] === card.answer) {
       this.pvpPlayerQueue.shift();
       this.pvpClearedCount++;
@@ -2445,6 +2452,7 @@ class AgriBoardApp {
   finishPvpMatch(won) {
     if (!this.pvpActive) return;
     this.pvpActive = false;
+    setTimeout(() => window.bayawSfx?.play(won ? 'win' : 'lose'), won ? 350 : 0); // let the last correct-answer sound finish
     this.clearPvpTimers();
     const elapsed = (performance.now() - this.pvpStartTime) / 1000;
     const attempts = this.pvpClearedCount + this.pvpLapses;
@@ -3327,6 +3335,8 @@ class AgriBoardApp {
     const btn = 'min-h-[44px] px-4 rounded-[10px] text-sm font-semibold inline-flex items-center gap-2';
     if (mine) {
       const L = this.groupLevel(mine.xp);
+      // play once when the group reaches a new level (remembered per device)
+      try { const k = 'bayaw-group-lv-' + mine.name, was = +localStorage.getItem(k) || 0; if (was && L.lv > was) window.bayawSfx?.play('group'); localStorage.setItem(k, L.lv); } catch (e) {}
       el.innerHTML = `<div class="flex flex-wrap items-center gap-4">
         <div class="group-crest">${esc(mine.name[0].toUpperCase())}</div>
         <div class="flex-1 min-w-[180px]">
