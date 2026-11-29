@@ -2965,7 +2965,7 @@ class AgriBoardApp {
   }
 
   // quicklook.json: plain-language summaries and figures for some standards (built by site-tools/quicklook/build.py).
-  // Optional: if it fails to load, cards simply show no Quick look.
+  // Optional: if it fails to load, cards simply show no summary.
   async loadQuick() {
     if (this.quick !== undefined) return this.quick;
     try {
@@ -2987,7 +2987,7 @@ class AgriBoardApp {
       </figure>`).join('');
     const swipe = (q.f || []).some(f => f.views.length > 1);
     return `<details class="ql">
-      <summary><svg class="ic" style="color:var(--gold)" aria-hidden="true"><use href="#i-lightbulb"/></svg>Quick look <small>· ${parts.join(', ')}</small><svg class="ic ql-plus" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+      <summary><svg class="ic" style="color:var(--gold)" aria-hidden="true"><use href="#i-lightbulb"/></svg>Summary <small>· ${parts.join(', ')}</small><svg class="ic ql-plus" aria-hidden="true"><use href="#i-plus"/></svg></summary>
       <div class="ql-body">
         <div><div class="ql-h">What it covers</div><p class="ql-p">${esc(q.c)}</p></div>
         ${q.t?.length ? `<div><div class="ql-h">Key terms</div><dl class="ql-terms">${q.t.map(([term, aka, def]) => `<div><dt>${esc(term)}${aka ? ` <small>${esc(aka)}</small>` : ''}</dt><dd>${esc(def)}</dd></div>`).join('')}</dl></div>` : ''}
