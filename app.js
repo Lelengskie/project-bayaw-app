@@ -16,6 +16,12 @@ const PRC_SCHEDULE = { filingStart: '2027-08-24', filingEnd: '2027-10-25', examE
 
 class AgriBoardApp {
   constructor() {
+    document.addEventListener('scroll', (e) => {
+      const t = e.target;
+      if (!t.classList?.contains('fig-track')) return;
+      const i = Math.round(t.scrollLeft / t.clientWidth);
+      t.closest('.fig').querySelectorAll('[role="tab"]').forEach((b, k) => b.setAttribute('aria-selected', k === i));
+    }, { capture: true, passive: true });
     this.db = null;
     this.allItemsFlat = [];
 
@@ -2958,6 +2964,46 @@ class AgriBoardApp {
     return this.pns;
   }
 
+  // quicklook.json: plain-language summaries and figures for some standards (built by site-tools/quicklook/build.py).
+  // Optional: if it fails to load, cards simply show no Quick look.
+  async loadQuick() {
+    if (this.quick !== undefined) return this.quick;
+    try {
+      const res = await fetch('./quicklook.json?v=20261129e');
+      this.quick = res.ok ? await res.json() : null;
+    } catch (e) { this.quick = null; }
+    return this.quick;
+  }
+
+  quickLook(p) {
+    const q = this.quick?.[p.id];
+    if (!q) return '';
+    const esc = (s) => this.escapeHtml(s || '');
+    const parts = [q.t?.length && `${q.t.length} terms`, q.n?.length && `${q.n.length} ${q.nl === 'points' ? 'points' : 'numbers'}`, q.f?.length && `${q.f.length} figure${q.f.length > 1 ? 's' : ''}`].filter(Boolean);
+    const figs = (q.f || []).map(f => `<figure class="fig">
+        <div class="fig-head"><b>${esc(f.name)}</b>${f.views.length > 1 ? `<div class="fig-tabs" role="tablist" aria-label="${esc(f.name)} view">${f.views.map((v, i) => `<button role="tab" aria-selected="${i === 0}" onclick="app.figGo(this, ${i})">${esc(v[0])}</button>`).join('')}</div>` : ''}</div>
+        <div class="fig-track" tabindex="0" aria-label="${esc(f.name)}${f.views.length > 1 ? ': swipe for the other view' : ''}">${f.views.map(v => `<div class="fig-slide">${v[1]}</div>`).join('')}</div>
+        ${f.cap ? `<figcaption>${esc(f.cap)}</figcaption>` : ''}
+      </figure>`).join('');
+    const swipe = (q.f || []).some(f => f.views.length > 1);
+    return `<details class="ql">
+      <summary><svg class="ic" style="color:var(--gold)" aria-hidden="true"><use href="#i-lightbulb"/></svg>Quick look <small>· ${parts.join(', ')}</small><svg class="ic ql-plus" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+      <div class="ql-body">
+        <div><div class="ql-h">What it covers</div><p class="ql-p">${esc(q.c)}</p></div>
+        ${q.t?.length ? `<div><div class="ql-h">Key terms</div><dl class="ql-terms">${q.t.map(([term, aka, def]) => `<div><dt>${esc(term)}${aka ? ` <small>${esc(aka)}</small>` : ''}</dt><dd>${esc(def)}</dd></div>`).join('')}</dl></div>` : ''}
+        ${q.n?.length ? `<div><div class="ql-h">${q.nl === 'points' ? 'Points to remember' : 'Numbers to remember'}</div><ul class="ql-nums">${q.n.map(([k, v]) => `<li><b>${esc(k)}</b><span>${esc(v)}</span></li>`).join('')}</ul></div>` : ''}
+        ${figs ? `<div><div class="ql-h">Figure${q.f.length > 1 ? 's' : ''}${swipe ? ' <span class="fig-hint">· swipe a drawing or tap its tabs for the other view</span>' : ''}</div><div class="ql-figs">${figs}</div>${q.fs ? `<p class="ql-src mt-1.5">${esc(q.fs)}</p>` : ''}</div>` : ''}
+        <p class="ql-src"><svg class="ic !w-3.5 !h-3.5 shrink-0 mt-0.5" aria-hidden="true"><use href="#i-file-text"/></svg>Summary by Project Bayaw from the official PDF${q.s ? ` (${esc(q.s)})` : ''}. Check the PDF before citing it.</p>
+      </div>
+    </details>`;
+  }
+
+  // Figure tabs scroll the drawing; swiping it updates the tabs (scroll listener set once in the constructor)
+  figGo(btn, i) {
+    const t = btn.closest('.fig').querySelector('.fig-track');
+    t.scrollTo({ left: i * t.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
   setPaesColl(coll) {
     this.paesColl = coll;
     this.paesTopic = 'all';
@@ -3034,6 +3080,7 @@ class AgriBoardApp {
     if (!paes) return;
     const coll = this.paesColl || 'paes';
     const pns = coll === 'paes' ? [] : await this.loadPns();
+    await this.loadQuick();
     if (!pns) return;
     const all = coll === 'pns' ? pns : [...paes, ...pns];
     this.paintPaesColl(coll, paes);
@@ -3097,6 +3144,7 @@ class AgriBoardApp {
         <h3 class="font-serif !font-normal text-[18px] sm:text-[19px] leading-snug text-white mt-2 mb-1">${hl(p.t)}</h3>
         <p class="text-[13px] text-slate-400 mb-2.5">${p.pns ? `Philippine National Standard · approved ${p.yr} · ` : ''}${p.grp ? esc(p.grp) + ' · ' : ''}${p.src === 'AMTEC' ? esc(p.vol) + ' · ' : ''}from ${p.src}</p>
         ${eds ? `<div class="flex flex-wrap items-center gap-1.5 text-[12.5px] text-slate-400 mb-3">${eds}</div>` : ''}
+        ${this.quickLook(p)}
         <div class="vault-ans paes-actions">
           ${p.url
             ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="${btn} !border-transparent bg-emerald-600 hover:bg-emerald-700 text-on-accent"><svg class="ic" aria-hidden="true"><use href="#i-file-text"/></svg> Open PDF</a>`
