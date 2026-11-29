@@ -2854,7 +2854,10 @@ class AgriBoardApp {
     window.scrollTo({ top: 0 });
   }
 
-  // Dashboard highlight: same paes.json and device marks as the PAES Vault, no Supabase calls
+  // pns.json length; the dashboard shows it without downloading the list
+  PNS_COUNT = 310;
+
+  // Dashboard highlight: same paes.json and device marks as the Standards Vault, no Supabase calls
   async renderHomePaes() {
     const box = document.getElementById('home-paes');
     if (!box) return;
@@ -2871,16 +2874,17 @@ class AgriBoardApp {
     const pool = unread.length ? unread : asked.filter(p => p.url);
     const pick = pool[Math.floor(Date.now() / 86400000) % pool.length];
     const tile = document.getElementById('home-paes-count');
-    if (tile) tile.textContent = `${cur.length.toLocaleString()} standards`;
+    if (tile) tile.textContent = `${(cur.length + this.PNS_COUNT).toLocaleString()} standards`;
 
     box.innerHTML = `
       <svg class="bg-ic" aria-hidden="true"><use href="#i-scroll-text"/></svg>
       <div class="relative">
-        <div class="flex items-center gap-2"><span class="label-mono">PAES vault</span><span class="vault-ps">NEW</span></div>
-        <h2 class="font-serif !font-normal text-[24px] sm:text-[30px] leading-tight mt-2.5 mb-1.5">Every PAES, one tap away</h2>
-        <p class="text-[14.5px] text-slate-400 max-w-[46ch]">All agricultural engineering standards from 2000 to 2026, current edition first, with the official PDF. Know which ones the board exam asks, and practice them.</p>
+        <div class="flex items-center gap-2"><span class="label-mono">Standards vault</span><span class="vault-ps">NEW</span></div>
+        <h2 class="font-serif !font-normal text-[24px] sm:text-[30px] leading-tight mt-2.5 mb-1.5">Every PAES and PNS/BAFS, one tap away</h2>
+        <p class="text-[14.5px] text-slate-400 max-w-[46ch]">Agricultural engineering standards from 2000 to 2026, plus the PNS/BAFS for farm practice and food safety, with the official PDF. Know which ones the board exam asks, and practice them.</p>
         <div class="hp-figs">
-          <div><b>${cur.length.toLocaleString()}</b><span>standards</span></div>
+          <div><b>${cur.length.toLocaleString()}</b><span>PAES</span></div>
+          <div><b>${this.PNS_COUNT.toLocaleString()}</b><span>PNS/BAFS</span></div>
           <div><b class="text-emerald-300">${asked.length}</b><span>in our questions</span></div>
           ${marks.saved.size ? `<div><b style="color:var(--gold)">${marks.saved.size}</b><span>you've saved</span></div>` : ''}
         </div>
@@ -3130,7 +3134,7 @@ class AgriBoardApp {
     }[coll];
     const el = (id) => document.getElementById(id);
     document.querySelectorAll('[data-paes-coll]').forEach(b => { b.classList.toggle('on', b.dataset.paesColl === coll); b.setAttribute('aria-pressed', b.dataset.paesColl === coll); });
-    const nPaes = paes.filter(p => !p.old).length, nPns = this.pns ? this.pns.length : 310; // 310 = pns.json length, shown before it loads
+    const nPaes = paes.filter(p => !p.old).length, nPns = this.pns ? this.pns.length : this.PNS_COUNT;
     el('paes-n-paes').textContent = nPaes;
     el('paes-n-pns').textContent = nPns;
     el('paes-n-all').textContent = nPaes + nPns;
