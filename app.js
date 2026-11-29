@@ -2847,6 +2847,7 @@ class AgriBoardApp {
 
   // Open the PAES Vault, optionally already searched or showing saved standards only
   openPaes(query = '', savedOnly = false) {
+    if (query.trim()) this.paesColl = 'all';
     this.showView('paes');
     document.getElementById('paes-search-input').value = query.trim();
     if (savedOnly !== !!this.paesOn?.saved) this.setPaesFilter('saved'); else this.renderPaes();
@@ -2885,11 +2886,11 @@ class AgriBoardApp {
         </div>
         <form class="hp-search" onsubmit="app.openPaes(this.q.value); return false;">
           <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
-          <input name="q" type="search" placeholder="Find a PAES: 419, thresher…" aria-label="Find a PAES" autocomplete="off" />
+          <input name="q" type="search" placeholder="Find a standard: 419, thresher, GAP…" aria-label="Find a standard" autocomplete="off" />
           <button type="submit" class="min-h-[38px] px-3.5 rounded-[9px] bg-emerald-600 hover:bg-emerald-700 text-on-accent text-[13.5px] font-semibold">Search</button>
         </form>
         <div class="hp-links">
-          <button onclick="app.openPaes()"><svg class="ic" aria-hidden="true"><use href="#i-arrow-right"/></svg>Open PAES Vault</button>
+          <button onclick="app.openPaes()"><svg class="ic" aria-hidden="true"><use href="#i-arrow-right"/></svg>Open Standards Vault</button>
           ${marks.saved.size ? `<button onclick="app.openPaes('', true)"><svg class="ic" aria-hidden="true"><use href="#i-bookmark"/></svg>Your saved standards</button>` : ''}
         </div>
       </div>
@@ -2917,7 +2918,7 @@ class AgriBoardApp {
   async loadPaes() {
     if (this.paes) return this.paes;
     try {
-      const res = await fetch('./paes.json?v=20261206c');
+      const res = await fetch('./paes.json?v=20261129c');
       if (!res.ok) throw new Error(res.status);
       this.paes = await res.json();
     } catch (e) {
@@ -2931,6 +2932,34 @@ class AgriBoardApp {
     }
     this.paesById = Object.fromEntries(this.paes.map(p => [p.id, p]));
     return this.paes;
+  }
+
+  // pns.json (PNS/BAFS, built by site-tools/build_pns.py) loads only when the PNS/BAFS or All tab opens
+  async loadPns() {
+    if (this.pns) return this.pns;
+    try {
+      const res = await fetch('./pns.json?v=20261129c');
+      if (!res.ok) throw new Error(res.status);
+      this.pns = (await res.json()).map(p => ({ ...p, src: 'BAFS', pns: true, q: 0 }));
+    } catch (e) {
+      document.getElementById('paes-list').innerHTML = `
+        <div class="panel py-9 px-4 text-center">
+          <h2 class="font-serif !font-normal text-[22px]">Couldn't load the PNS/BAFS list</h2>
+          <p class="text-sm text-slate-400 mt-1 mb-4">Check your connection, then try again.</p>
+          <button onclick="app.renderPaes()" class="min-h-[40px] px-3.5 rounded-[10px] border border-rule bg-surface text-[13.5px] font-semibold hover:border-emerald-500">Try again</button>
+        </div>`;
+      return null;
+    }
+    this.pns.forEach(p => { this.paesById[p.id] = p; });
+    return this.pns;
+  }
+
+  setPaesColl(coll) {
+    this.paesColl = coll;
+    this.paesTopic = 'all';
+    this.paesOn = {};
+    document.getElementById('paes-search-input').value = '';
+    this.renderPaes();
   }
 
   paesMarks() {
@@ -2955,7 +2984,7 @@ class AgriBoardApp {
     else if (key === 'sort') this.paesSort = value;
     else this.paesOn = { ...this.paesOn, [key]: !this.paesOn?.[key] };
     document.querySelectorAll('[data-paes-topic]').forEach(b => b.classList.toggle('on', b.dataset.paesTopic === (this.paesTopic || 'all')));
-    ['asked', 'saved', 'old'].forEach(k => document.getElementById(`paes-${k}`)?.setAttribute('aria-pressed', !!this.paesOn?.[k]));
+    ['asked', 'saved', 'old', 'abe', 'cop'].forEach(k => document.getElementById(`paes-${k}`)?.setAttribute('aria-pressed', !!this.paesOn?.[k]));
     this.renderPaes();
   }
 
@@ -2997,19 +3026,29 @@ class AgriBoardApp {
   }
 
   async renderPaes(keepPlace = false) {
-    const all = await this.loadPaes();
-    if (!all) return;
+    const paes = await this.loadPaes();
+    if (!paes) return;
+    const coll = this.paesColl || 'paes';
+    const pns = coll === 'paes' ? [] : await this.loadPns();
+    if (!pns) return;
+    const all = coll === 'pns' ? pns : [...paes, ...pns];
+    this.paintPaesColl(coll, paes);
     const raw = (document.getElementById('paes-search-input').value || '').trim();
-    // "PAES 610", "pns/bafs 289" and "610" all search the number
-    const q = raw.toLowerCase().replace(/^(pns\s*\/?\s*)?(bafs\s*\/?\s*)?paes[\s:]*/, '').trim();
-    const on = this.paesOn || {}, topic = this.paesTopic || 'all', sort = this.paesSort || 'asked';
+    // "PAES 610", "pns/bafs 289" and "610" all search the number; "warehouse" also finds "warehousing"
+    let q = raw.toLowerCase().replace(/^(pns\s*\/?\s*)?(bafs\s*\/?\s*)?paes[\s:]*/, '').trim();
+    if (q.length > 4 && /[a-z]$/.test(q)) q = q.replace(/(es|s|e)$/, '');
+    const on = this.paesOn || {}, topic = this.paesTopic || 'all';
+    let sort = this.paesSort || 'asked';
+    if (coll === 'pns' && sort === 'asked') sort = 'new';
+    document.getElementById('paes-sort').value = sort;
     const marks = this.paesMarks();
     if (!keepPlace) this.paesLimit = 40;
     document.getElementById('paes-clear')?.classList.toggle('hidden', !raw);
 
     const current = all.filter(p => !p.old);
     document.getElementById('paes-stat-total').textContent = current.length.toLocaleString();
-    document.getElementById('paes-stat-asked').textContent = current.filter(p => p.q).length.toLocaleString();
+    document.getElementById('paes-stat-asked').textContent = current.filter(p => coll === 'pns' ? p.abe : p.q).length.toLocaleString();
+    document.getElementById('paes-stat-asked-l').textContent = coll === 'pns' ? 'useful for ABE' : 'asked in our questions';
     document.getElementById('paes-stat-saved').textContent = marks.saved.size.toLocaleString();
 
     const prevCodes = (p) => (p.prev || []).map(id => this.paesById[id]?.code || '').join(' ');
@@ -3017,6 +3056,8 @@ class AgriBoardApp {
       if (p.old && !on.old) return false;
       if (topic !== 'all' && p.topic !== topic) return false;
       if (on.asked && !p.q) return false;
+      if (on.abe && p.pns && !p.abe) return false;
+      if (on.cop && p.kind !== 'C') return false;
       if (on.saved && !marks.saved.has(p.id)) return false;
       return !q || `${p.code} ${p.t} ${p.grp || ''} ${p.aka || ''} ${prevCodes(p)}`.toLowerCase().includes(q);
     });
@@ -3029,8 +3070,8 @@ class AgriBoardApp {
     const esc = (s) => this.escapeHtml(s || '');
     const re = q ? new RegExp(`(${esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig') : null;
     const hl = (s) => re ? esc(s).replace(re, '<mark class="vault-mark">$1</mark>') : esc(s);
-    const tint = { mach: 'rgb(var(--c-inkblue-400))', post: 'var(--gold)', struct: 'rgb(var(--c-plum-400))', sw: 'rgb(var(--c-green-400))', other: 'var(--muted)' };
-    const tname = { mach: 'MACHINERY', post: 'POSTHARVEST', struct: 'STRUCTURES', sw: 'SOIL &amp; WATER', other: 'GENERAL' };
+    const tint = Object.fromEntries(Object.entries(this.PAES_TOPICS).map(([k, [, c]]) => [k, c]));
+    const tname = Object.fromEntries(Object.entries(this.PAES_TOPICS).map(([k, [n]]) => [k, esc(n).toUpperCase()]));
     const btn = 'min-h-[40px] px-3.5 rounded-[10px] border border-rule text-[13.5px] font-semibold inline-flex items-center justify-center gap-2';
     const edBtn = (id, label) => `<button onclick="app.paesGo('${id}')" class="paes-ed">${hl(this.paesById[id]?.code || id)}${label ? ` <small>${label}</small>` : ''}</button>`;
 
@@ -3045,12 +3086,12 @@ class AgriBoardApp {
       return `<article class="panel vault-card" style="animation-delay:${Math.min(i, 12) * 25}ms">
         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-slate-400">
           <span class="font-mono text-[13px] text-white">${hl(p.code)}</span>
-          ${p.old ? '<span class="paes-tag paes-old">OLDER EDITION</span>' : '<span class="paes-tag paes-cur">CURRENT</span>'}
+          ${p.pns ? `<span class="paes-tag paes-old">${p.kind === 'C' ? 'CODE OF PRACTICE' : 'PRODUCT STANDARD'}</span>` : p.old ? '<span class="paes-tag paes-old">OLDER EDITION</span>' : '<span class="paes-tag paes-cur">CURRENT</span>'}
           <span class="vault-atag" style="color:${tint[p.topic]}">${tname[p.topic]}</span>
-          ${p.q >= 10 ? '<span class="vault-ps">MOST ASKED</span>' : ''}
+          ${p.q >= 10 ? '<span class="vault-ps">MOST ASKED</span>' : p.abe ? '<span class="vault-ps">USEFUL FOR ABE</span>' : ''}
         </div>
         <h3 class="font-serif !font-normal text-[18px] sm:text-[19px] leading-snug text-white mt-2 mb-1">${hl(p.t)}</h3>
-        <p class="text-[13px] text-slate-400 mb-2.5">${p.grp ? esc(p.grp) + ' · ' : ''}${p.src === 'AMTEC' ? esc(p.vol) + ' · ' : ''}from ${p.src}</p>
+        <p class="text-[13px] text-slate-400 mb-2.5">${p.pns ? `Philippine National Standard · approved ${p.yr} · ` : ''}${p.grp ? esc(p.grp) + ' · ' : ''}${p.src === 'AMTEC' ? esc(p.vol) + ' · ' : ''}from ${p.src}</p>
         ${eds ? `<div class="flex flex-wrap items-center gap-1.5 text-[12.5px] text-slate-400 mb-3">${eds}</div>` : ''}
         <div class="vault-ans paes-actions">
           ${p.url
@@ -3058,7 +3099,7 @@ class AgriBoardApp {
             : '<span class="text-[13px] text-slate-400">PDF not available online</span>'}
           ${p.q
             ? `<button onclick="app.paesPractice('${p.id}')" class="${btn} bg-surface hover:border-emerald-500"><svg class="ic" aria-hidden="true"><use href="#i-book-open"/></svg> Practice ${p.q} question${p.q === 1 ? '' : 's'}</button>`
-            : (p.old ? '' : '<span class="paes-qnone">Not in our questions yet</span>')}
+            : (p.old || p.pns ? '' : '<span class="paes-qnone">Not in our questions yet</span>')}
           <span class="paes-spacer"></span>
           <button onclick="app.paesMark('read', '${p.id}')" aria-pressed="${read}" class="${btn} paes-read bg-surface hover:border-emerald-500"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> ${read ? 'Read' : 'Mark read'}</button>
           <button onclick="app.paesMark('saved', '${p.id}')" aria-pressed="${saved}" aria-label="${saved ? 'Remove from saved' : 'Save'}" class="${btn} paes-save !px-0 w-10 bg-surface hover:border-emerald-500"><svg class="ic" aria-hidden="true"><use href="#i-bookmark"/></svg></button>
@@ -3070,9 +3111,44 @@ class AgriBoardApp {
       <div class="panel py-9 px-4 text-center">
         <svg class="ic !w-7 !h-7 text-slate-400" aria-hidden="true"><use href="#i-search"/></svg>
         <h2 class="font-serif !font-normal text-[22px] mt-2">No standard matches${raw ? ` "${esc(raw)}"` : ''}</h2>
-        <p class="text-sm text-slate-400 mt-1 mb-4">${on.saved && !marks.saved.size ? 'You haven\'t saved any standards yet. Tap the bookmark on one to keep it here.' : 'Try only the number, like 419, or a machine name.'}</p>
+        <p class="text-sm text-slate-400 mt-1 mb-4">${on.saved && !marks.saved.size ? 'You haven\'t saved any standards yet. Tap the bookmark on one to keep it here.' : (coll === 'pns' ? 'Try one word, like rice, GAP or warehouse.' : 'Try only the number, like 419, or a machine name.')}</p>
         <button onclick="app.resetPaes()" class="${btn} bg-surface hover:border-emerald-500">Reset filters</button>
       </div>`;
+  }
+
+  PAES_TOPICS = {
+    mach: ['Machinery', 'rgb(var(--c-inkblue-400))'], post: ['Postharvest', 'var(--gold)'], struct: ['Structures', 'rgb(var(--c-plum-400))'], sw: ['Soil & water', 'rgb(var(--c-green-400))'], other: ['General', 'var(--muted)'],
+    crops: ['Crops', 'rgb(var(--c-green-400))'], live: ['Livestock & poultry', 'rgb(var(--c-rust-400))'], fish: ['Fisheries', 'rgb(var(--c-blue-400))'], food: ['Food safety', 'var(--gold)'], org: ['Organic', 'rgb(var(--c-plum-400))'], halal: ['Halal', 'rgb(var(--c-ink-400))'],
+  };
+
+  // Standards vault header: the PAES | PNS/BAFS | All switch and what changes with it
+  paintPaesColl(coll, paes) {
+    const copy = {
+      paes: ['Every PAES, current edition first', 'All Philippine Agricultural Engineering Standards from 2000 to today, with the official PDF one tap away. See which ones our board exam questions use, and practice them.', 'Search a number, machine or structure: 419, thresher, reservoir…', ['419', 'PAES 610', 'tractor', 'reservoir', 'greenhouse']],
+      pns: ['Every PNS/BAFS for farms, food and fisheries', 'Philippine National Standards from the Bureau of Agriculture and Fisheries Standards: good practices, grading and product standards, with the official PDF one tap away.', 'Search a crop, animal or practice: rice, GAP, warehouse…', ['GAP', 'warehouse', 'rice', 'aflatoxin', 'grading']],
+      all: ['Every standard in one place', 'PAES and PNS/BAFS together: agricultural engineering, farm practice and food safety, with the official PDF one tap away.', 'Search any standard: a number, crop, machine or practice…', ['419', 'GAP', 'storage', 'dryer']],
+    }[coll];
+    const el = (id) => document.getElementById(id);
+    document.querySelectorAll('[data-paes-coll]').forEach(b => { b.classList.toggle('on', b.dataset.paesColl === coll); b.setAttribute('aria-pressed', b.dataset.paesColl === coll); });
+    const nPaes = paes.filter(p => !p.old).length, nPns = this.pns ? this.pns.length : 310; // 310 = pns.json length, shown before it loads
+    el('paes-n-paes').textContent = nPaes;
+    el('paes-n-pns').textContent = nPns;
+    el('paes-n-all').textContent = nPaes + nPns;
+    el('paes-title').textContent = copy[0];
+    el('paes-sub').textContent = copy[1];
+    el('paes-search-input').placeholder = copy[2];
+    el('paes-tries').innerHTML = 'Try: ' + copy[3].map(t => `<button class="vault-try" onclick="app.paesTry(this)">${t}</button>`).join('');
+    const keys = coll === 'paes' ? ['mach', 'post', 'struct', 'sw', 'other'] : coll === 'pns' ? ['crops', 'live', 'fish', 'food', 'org', 'halal'] : [];
+    const topic = this.paesTopic || 'all';
+    el('paes-topics').innerHTML = `<button data-paes-topic="all" onclick="app.setPaesFilter('topic', 'all')" class="${topic === 'all' ? 'on' : ''}">All topics</button>`
+      + keys.map(k => `<button data-paes-topic="${k}" onclick="app.setPaesFilter('topic', '${k}')" class="${topic === k ? 'on' : ''}"><span class="vault-dot" style="background:${this.PAES_TOPICS[k][1]}"></span>${this.escapeHtml(this.PAES_TOPICS[k][0])}</button>`).join('');
+    // style.display, not .hidden: .notes-penonly sets its own display
+    const show = (id, yes) => { el(id).style.display = yes ? '' : 'none'; };
+    show('paes-asked', coll !== 'pns');
+    show('paes-old', coll !== 'pns');
+    show('paes-abe', coll !== 'paes');
+    show('paes-cop', coll === 'pns');
+    el('paes-sort-asked').hidden = el('paes-sort-asked').disabled = coll === 'pns'; // disabled too: iOS ignores hidden options
   }
 
   jumpFromVault(areaId, levelNum, itemId) {
