@@ -1726,6 +1726,7 @@ class AgriBoardApp {
     if (!this.currentDeck || this.currentDeck.length === 0) return;
     const card = this.currentDeck[this.currentCardIdx];
     this.isAnswerRevealed = false;
+    document.querySelectorAll('#study-rate-btns button').forEach(b => b.disabled = true);
 
     const startNum = (this.activeStudyLevel - 1) * 100 + 1;
     const endNum = startNum + this.currentDeck.length - 1;
@@ -1920,6 +1921,7 @@ class AgriBoardApp {
   revealStudyAnswer(chosenAnswer = null) {
     const card = this.currentDeck[this.currentCardIdx];
     this.isAnswerRevealed = true;
+    document.querySelectorAll('#study-rate-btns button').forEach(b => b.disabled = false);
     document.getElementById('study-flip-btn-wrap').classList.add('hidden');
     document.getElementById('study-answer-box').classList.remove('hidden');
     document.getElementById('study-answer-text').textContent = card.answer;
@@ -1943,7 +1945,7 @@ class AgriBoardApp {
   }
 
   rateCard(rating) {
-    if (!this.currentDeck || this.currentDeck.length === 0) return;
+    if (!this.currentDeck || this.currentDeck.length === 0 || !this.isAnswerRevealed) return;  // rate only after answering or showing the answer
     const card = this.currentDeck[this.currentCardIdx];
     const prev = this.user.srs[card.id] || { status: 'new', interval: 0, reps: 0 };
     const now = Date.now();
