@@ -3102,7 +3102,7 @@ class AgriBoardApp {
   proLive() { return this.PRO.live || ['localhost', '127.0.0.1'].includes(location.hostname); }
   isPro() { return !!this.user.isOwner || (this.user.proUntil || 0) > Date.now(); }
   proLocked() { return this.proLive() && !this.isPro(); }
-  canCreateGroup() { return this.proLive() ? this.isPro() : this.currentStreak() >= 7 || !!this.user.isOwner; }
+  canCreateGroup() { return this.isPro(); }
   proTag(t = 'PRO') { return `<span class="pro-tag"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>${t}</span>`; }
   proForever(ms) { return ms > 253402214400000; } // unlimited is stored as the end of year 9999
   proDate(ms) { return new Date(ms).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }); }
@@ -3235,10 +3235,15 @@ class AgriBoardApp {
     await this.adminProCall({ action: 'admin_pro_set', usernameKey: a.usernameKey, days }, days ? `${a.name} has ${days < 0 ? 'unlimited ' : ''}Pro` : `${a.name} is on Free`);
   }
 
+  async adminProGiftAll() {
+    if (!await this.owAsk({ title: `Give everyone ${this.PRO.days} days of Pro?`, body: `Every account except you and unlimited accounts gets ${this.PRO.days} days, starting now. Doing this again adds ${this.PRO.days} more.`, ok: 'Give to everyone' })) return;
+    await this.adminProCall({ action: 'admin_pro_gift_all' }, (d) => `Gave ${this.PRO.days} days of Pro to ${d.count} accounts`);
+  }
+
   async adminProCall(body, msg) {
     let d = {};
     try { const res = await this.apiCall('POST', body); d = await res.json(); } catch (e) {}
-    this.owToast(d.ok ? msg : (d.error || 'It did not save. Please try again.'));
+    this.owToast(d.ok ? (typeof msg === 'function' ? msg(d) : msg) : (d.error || 'It did not save. Please try again.'));
     await Promise.all([this.loadAdminPro(), this.loadAdminAccounts()]);
   }
 
@@ -3724,14 +3729,13 @@ class AgriBoardApp {
       </div>`;
       return;
     }
-    const streak = this.currentStreak();
     const unlocked = this.canCreateGroup();
     el.innerHTML = `<div class="flex flex-wrap items-center gap-4">
       <div class="group-crest"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg></div>
       <div class="flex-1 min-w-[200px]">
         <div class="label-mono">Study group</div>
         <div class="font-serif text-[19px] mt-0.5">Review with your groupmates</div>
-        <p class="text-[13px] text-slate-400 mt-1">Every member's XP levels up the group. ${unlocked ? 'You can start a group.' : this.proLive() ? 'Join with a code, or start your own with Pro.' : `Start your own at a 7-day streak (<span class="font-mono text-amber-300">${Math.min(streak, 7)} / 7</span>).`}</p>
+        <p class="text-[13px] text-slate-400 mt-1">Every member's XP levels up the group. ${unlocked ? 'You can start a group.' : 'Join with a code, or start your own with Pro.'}</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button onclick="app.setGroupTab('mine'); app.showView('groups')" class="${btn} bg-emerald-600 hover:bg-emerald-700 text-on-accent">Join with code</button>
@@ -3788,9 +3792,7 @@ class AgriBoardApp {
     }
 
     if (!mine) {
-      const streak = this.currentStreak();
       const unlocked = this.canCreateGroup();
-      const proOnly = this.proLive() && !unlocked;
       const lockAttr = unlocked ? '' : 'disabled';
       root.innerHTML = `<div class="grid gap-4 md:grid-cols-2">
         <div class="panel p-5">
@@ -3803,11 +3805,10 @@ class AgriBoardApp {
         <div class="panel p-5">
           <div class="label-mono">Create a group</div>
           <h2 class="font-serif !font-normal text-[26px] mt-1.5">Start your own study group</h2>
-          ${this.proLive() ? `<p class="text-sm text-slate-400 mt-1">Name it, invite up to 20 reviewees and climb the school rankings together. ${this.proTag()}</p>` : `<p class="text-sm text-slate-400 mt-1">Leaders are consistent reviewers. Keep a <b class="text-white">7-day streak</b> to unlock this.</p>
-          <div class="text-[13px] mt-3"><span class="font-mono text-amber-300">${Math.min(streak, 7)} / 7</span> <span class="text-slate-400">${unlocked ? 'Unlocked.' : `days. Hit your daily goal ${7 - streak} more day${7 - streak === 1 ? '' : 's'} in a row.`}</span></div>`}
+          <p class="text-sm text-slate-400 mt-1">Name it, invite up to 20 reviewees and climb the school rankings together. ${this.proTag()}</p>
           <label class="block text-sm mt-4">Group name<input id="group-new-name" class="group-input" maxlength="30" placeholder="e.g. Agri Engineers 2027" ${lockAttr} /></label>
           <label class="block text-sm mt-3">School <span class="text-slate-400">(optional)</span><input id="group-new-school" class="group-input" maxlength="60" placeholder="e.g. CSU Sanchez Mira" ${lockAttr} /></label>
-          ${proOnly ? `<button onclick="app.openPro()" class="${btn} pro-btn mt-4 w-full"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Unlock with Pro</button>` : `<button onclick="app.createGroup()" class="${btn} mt-4 w-full ${unlocked ? 'bg-emerald-600 hover:bg-emerald-700 text-on-accent' : 'border border-rule text-slate-400 cursor-not-allowed'}" ${lockAttr}>${unlocked ? 'Create group' : '<svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg> Unlocks at a 7-day streak'}</button>`}
+          ${!unlocked ? (this.proLive() ? `<button onclick="app.openPro()" class="${btn} pro-btn mt-4 w-full"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Unlock with Pro</button>` : `<button disabled class="${btn} mt-4 w-full border border-rule text-slate-400 cursor-not-allowed"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Pro only. Pro opens soon</button>`) : `<button onclick="app.createGroup()" class="${btn} mt-4 w-full bg-emerald-600 hover:bg-emerald-700 text-on-accent">Create group</button>`}
         </div>
       </div>`;
       return;

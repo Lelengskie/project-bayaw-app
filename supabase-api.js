@@ -83,7 +83,7 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
       const groupCols = ',group_id,study_groups(id,name,school,leader_id)';
       // Study group comes in the same request (joined table), so groups cost no extra calls
       let [{ data: accs, error: accErr }, { data: cfg }] = await Promise.all([
-        sb.from('accounts').select(cols + (window.app?.proLive() ? ',pro_until' : '') + groupCols),
+        sb.from('accounts').select(cols + ',pro_until' + groupCols),
         sb.from('app_config').select('value').eq('key', 'launch_promo').maybeSingle()
       ]);
       // Before supabase-pro.sql (then supabase-study-groups.sql) is run those columns are missing: fall back
@@ -491,7 +491,7 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
       const key = normKey(body.usernameKey);
       if (!key) return okRes({ ok: false }, 400);
       const hb = (cols) => sb.from('accounts').select(cols).eq('username_key', key).maybeSingle();
-      let { data: acc, error } = await hb('is_owner,revoked,access_expires_at' + (window.app?.proLive() ? ',pro_until' : '')); // not asked for before launch, when the column may not exist
+      let { data: acc, error } = await hb('is_owner,revoked,access_expires_at,pro_until');
       // 42703: pro_until is missing until supabase-pro.sql is run
       if (error?.code === '42703') ({ data: acc, error } = await hb('is_owner,revoked,access_expires_at'));
       if (error) return okRes({ ok: false, error: error.message }, 500); // a failed check must not sign anyone out
