@@ -181,7 +181,7 @@ class AgriBoardApp {
         const onlineEl = document.getElementById('header-online-count');
         if (onlineEl) {
           const onlineCnt = Math.max(this.user.loggedIn ? 1 : 0, Number(data.onlineCount) || 0);
-          onlineEl.textContent = `${onlineCnt} Online`;
+          onlineEl.innerHTML = `${onlineCnt}<span class="hidden md:inline"> Online</span>`;
         }
         const me = this.liveLeaderboard.allUsers.find(u => u.id === this.user.id);
         if (me) {
@@ -3086,7 +3086,9 @@ class AgriBoardApp {
     const was = this.isPro();
     this.user.proUntil = ms;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.user)); } catch (e) {}
+    if (ms > Date.now()) this.proReq = null; // a new date means the waiting payment was approved
     if (was !== this.isPro()) this.proChanged();
+    else if (document.getElementById('pro-dialog')?.open && !this.proStep) this.renderPro();
   }
 
   proChanged() {
@@ -3100,14 +3102,20 @@ class AgriBoardApp {
     if (document.getElementById('pro-dialog')?.open) this.renderPro();
   }
 
+  // Signed-in people always see the crown; payment itself opens only when proLive()
   paintProButtons() {
-    const show = this.proLive() && this.user.loggedIn;
-    document.querySelectorAll('.pro-open').forEach(b => { b.style.display = show ? '' : 'none'; });
+    document.querySelectorAll('.pro-open').forEach(b => { b.style.display = this.user.loggedIn ? '' : 'none'; });
+    const c = document.getElementById('btn-pro');
+    if (!c) return;
+    const on = this.isPro();
+    c.classList.toggle('on', on);
+    c.title = on ? 'You have Pro' : 'Upgrade to Pro';
+    c.setAttribute('aria-label', c.title);
   }
 
   async openPro() {
     if (!this.user.loggedIn) { this.openAuthModal('login'); return; }
-    this.proReq = null;
+    this.proReq = null; this.proStep = ''; this.proRef = '';
     this.renderPro();
     const d = document.getElementById('pro-dialog');
     if (!d.open) d.showModal();
@@ -3117,55 +3125,84 @@ class AgriBoardApp {
       const data = await res.json();
       if (res.ok && data.ok) { this.setProUntil(data.proUntil || 0); this.proReq = data.request || null; }
     } catch (e) {}
-    this.renderPro();
+    if (!this.proStep) this.renderPro(); // they may already be on a payment step
   }
 
-  proState() {
-    const until = this.user.proUntil || 0, left = Math.ceil((until - Date.now()) / 86400000);
-    if (this.user.isOwner) return { cls: 'ok', title: 'You are the owner', text: 'Every Pro feature is open for you.', noForm: true };
-    if (this.proReq?.status === 'pending') return { cls: 'wait', title: 'Waiting for approval', text: `Ref ${this.proReq.ref}. You can keep using ${this.isPro() ? 'Pro' : 'Free'} while we check it.`, noForm: true };
-    if (this.proReq?.status === 'rejected') return { cls: 'bad', title: 'We could not find that payment', text: `Ref ${this.proReq.ref}. Check the reference number and send it again.` };
-    if (this.proForever(until)) return { cls: 'ok', title: 'Unlimited Pro', text: 'Given to you by the owner. Every Pro feature is open and it does not end.', noForm: true };
-    if (left > 3) return { cls: 'ok', title: `Pro until ${this.proDate(until)}`, text: `${left} days left. Paying early adds ${this.PRO.days} days on top.` };
-    if (left > 0) return { cls: 'wait', title: `Pro ends ${this.proDate(until)}`, text: `${left} day${left > 1 ? 's' : ''} left. Paying now adds ${this.PRO.days} days on top.` };
-    if (until) return { cls: 'wait', title: 'Your Pro has ended', text: 'You are on Free. Your progress, groups and reports are safe.' };
-    return null;
+  closePro() { document.getElementById('pro-dialog').close(); }
+  proGo(step) { this.proStep = step; this.renderPro(); }
+  proTry(view) { this.closePro(); if (view === 'mock') window.bayawMock?.openLobby(); else this.showView(view); }
+  fmtRef(v) { const d = String(v || '').replace(/\D/g, '').slice(0, 13); return [d.slice(0, 4), d.slice(4, 7), d.slice(7)].filter(Boolean).join(' '); }
+
+  // Which screen to show: the step they tapped, or the one that fits their account
+  proScreen() {
+    const until = this.user.proUntil || 0, left = until - Date.now();
+    if (this.user.isOwner || this.proForever(until)) return 'have';
+    if (this.proReq?.status === 'pending') return 'wait';
+    if (this.proStep) return this.proStep;
+    if (this.proReq?.status === 'rejected') return 'bad';
+    if (left > 3 * 86400000) return 'have';
+    if (left > 0) return 'soon';
+    return until ? 'ended' : 'plan';
   }
 
   renderPro() {
-    const st = this.proState(), P = this.PRO, esc = (s) => this.escapeHtml(s || ''), typed = document.getElementById('pro-ref')?.value || '';
-    const li = (t) => `<li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>${t}</span></li>`;
+    const P = this.PRO, esc = (s) => this.escapeHtml(s || ''), ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+    const k = this.proScreen(), until = this.user.proUntil || 0, left = Math.max(1, Math.ceil((until - Date.now()) / 86400000)), days = `${left} day${left > 1 ? 's' : ''}`;
+    const h = (t, sub = '') => `<div><h2 id="pro-title" class="pro-h" tabindex="-1">${t}</h2>${sub ? `<p class="pro-sub">${sub}</p>` : ''}</div>`;
+    const btn = (t, act, cls = 'p') => `<button class="pro-b ${cls}" onclick="${act}">${t}</button>`;
+    const pay = (t) => this.proLive() ? btn(t, "app.proGo('pay')") : '<button class="pro-b" disabled>Pro payments open soon</button>';
+    const no = (t = 'Not now') => btn(t, 'app.closePro()', 'q');
+    const ref = `<span class="font-mono">${esc(this.fmtRef(this.proReq?.ref))}</span>`;
+    const row = (t, free) => `<tr><td>${t}</td><td class="${free ? 'y' : 'n'}">${free ? ic('check') + '<span class="sr-only">Yes</span>' : '<span aria-hidden="true">–</span><span class="sr-only">No</span>'}</td><td class="y pro-col">${ic('check')}<span class="sr-only">Yes</span></td></tr>`;
+    const S = {
+      plan: () => [h('More tools for your review') + `<p class="pro-price"><b>₱${P.price}</b> for ${P.days} days</p>
+        <table class="pro-table"><thead><tr><th><span class="sr-only">Feature</span></th><th>Free</th><th class="pro-col">Pro</th></tr></thead><tbody>${row('4,571 board questions', 1)}${row('Official standards (PDF)', 1)}${row('50-item mock exams', 1)}${row('Join a study group', 1)}${row('Full board run, with Report of Rating')}${row('Summaries and drawings')}${row('Vault practice')}${row('Tablet mode')}${row('Create a study group')}${row('Pro badge')}</tbody></table>
+        <p class="pro-sub">One payment. It does not renew by itself. When Pro ends, you keep your progress, groups and reports. <a class="underline" href="./terms/#pro" target="_blank" rel="noopener">Payment terms</a></p>`, pay('Continue to payment') + no('Stay on Free')],
+      pay: () => [h(`Pay ₱${P.price} with GCash`, 'The amount is already in the QR.') + `<div class="pro-card"><div class="pro-qr"><img src="${P.qr}" alt="GCash QR code for ₱${P.price}" width="240" height="240" /></div>
+          <dl class="pro-kv"><dt>Pay to</dt><dd>${esc(P.payTo)}</dd><dt>Name</dt><dd class="font-mono">${esc(P.payName)}</dd><dt>Amount</dt><dd>₱${P.price}.00</dd></dl>
+          <a class="pro-b" href="${P.qrCard}" download="bayaw-pro-qr.png">${ic('download')}Save QR to phone</a></div>
+        <div><div class="label-mono mb-2.5">Paying on this phone</div><ol class="pro-how"><li>Save the QR.</li><li>Open GCash, tap QR, then upload the saved QR.</li><li>Pay, then keep the receipt. You need its reference number.</li></ol></div>`, btn('I have paid', "app.proGo('ref')")],
+      ref: () => [h('Type your reference number', 'We use it to find your payment.') + `<div><label class="label-mono block mb-2" for="pro-ref">GCash reference number</label><input id="pro-ref" class="pro-ref" inputmode="numeric" autocomplete="off" placeholder="0000 000 000000" value="${esc(this.fmtRef(this.proRef))}" aria-describedby="pro-err" oninput="app.proType(this)" onkeydown="if(event.key==='Enter') app.sendPro()" />
+          <div class="pro-refline"><span id="pro-err" role="alert"></span><span id="pro-n" class="font-mono">${this.proRef.length} / 13</span></div></div>
+        <div><div class="label-mono mb-2.5">On your receipt</div><div class="pro-rcpt"><div><span>Sent to</span><span>${esc(P.payTo)}</span></div><div><span>Amount</span><span>₱${P.price}.00</span></div><div class="hit"><span>Ref. No.</span><span class="font-mono">13 digits</span></div></div></div>`,
+        `<button id="pro-send" class="pro-b p" onclick="app.sendPro()">Send for approval</button><p class="pro-sub text-center">Pro starts when the owner approves it. <a class="underline" href="./terms/#pro" target="_blank" rel="noopener">Refund rule</a></p>`],
+      wait: () => [h('Waiting for approval', 'You can close this. Pro turns on by itself once it is approved.') + `<ol class="pro-tl"><li class="d"><i>${ic('check')}</i><b>Payment sent</b><span>You told us you paid ₱${P.price}</span></li><li class="d"><i>${ic('check')}</i><b>Reference received</b><span>${ref}</span></li><li class="now"><i></i><b>Owner is checking</b><span>They look for your payment in GCash</span></li><li><i></i><b>Pro starts</b><span>${P.days} days from approval${this.isPro() ? ', on top of what you have' : ''}</span></li></ol>
+        <div class="pro-state ok"><b>Keep studying</b><span>You can keep using ${this.isPro() ? 'Pro' : 'Free'} while you wait.</span></div>`, btn('Keep studying', 'app.closePro()')],
+      bad: () => [`<div class="pro-state bad" role="status"><b>We could not find that payment</b><span>Ref ${ref}</span></div>` + h("Let's check the number", 'A wrong digit is the usual reason.') + `<ol class="pro-how"><li>Open your GCash receipt.</li><li>Compare all 13 digits.</li><li>Check that it was sent to ${esc(P.payTo)}.</li></ol>`, btn('Fix the number', "app.proRef=app.proReq?.ref||''; app.proGo('ref')") + btn('Message the owner', 'app.closePro(); app.openFeedbackModal()', 'q')],
+      have: () => [`<div class="pro-done"><span class="pro-seal">${ic('crown')}</span>${h('You have Pro', this.user.isOwner ? 'You are the owner. Every Pro tool is open.' : this.proForever(until) ? 'Unlimited, given to you by the owner.' : `Pro until <b>${this.proDate(until)}</b>`)}</div>
+        <div class="grid gap-2"><div class="label-mono mb-0.5">Your Pro tools</div>${[['scroll-text', 'Read a Summary', 'paes'], ['notebook-pen', 'Start the full board run', 'mock'], ['tablet', 'Study with Tablet mode', 'dashboard'], ['users', 'Lead a study group', 'groups']].map(([i, t, v]) => `<button class="pro-try" onclick="app.proTry('${v}')">${ic(i)}<span>${t}</span>${ic('arrow-right')}</button>`).join('')}</div>`,
+        btn('Done', 'app.closePro()') + (this.user.isOwner || this.proForever(until) || !this.proLive() ? '' : btn(`Add ${P.days} days for ₱${P.price}`, "app.proGo('pay')", 'q'))],
+      soon: () => [`<div class="pro-state wait" role="status"><b>Pro ends in ${days}</b><span>${this.proDate(until)}</span></div>` + h('Keep your Pro tools', `Renew now and ${P.days} days are added on top.`) + `<div class="pro-card"><dl class="pro-kv"><dt>Pro now ends</dt><dd>${this.proDate(until)}</dd><dt>After you renew</dt><dd>${this.proDate(until + P.days * 86400000)}</dd><dt>Price</dt><dd>₱${P.price}</dd></dl></div>`, pay(`Renew for ₱${P.price}`) + no()],
+      ended: () => ['<div class="pro-state wait" role="status"><b>Your Pro has ended</b><span>You are on Free.</span></div>' + h('Nothing was deleted', 'Your progress, groups and reports are safe.') + `<ul class="pro-feat">${['Summaries and drawings', 'Vault practice', 'Full board run', 'Tablet mode'].map(t => `<li>${ic('lock')}<span>${t}</span></li>`).join('')}</ul>`, pay(`Renew for ₱${P.price}`) + no('Stay on Free')],
+    };
+    const [main, foot] = S[k](), n = { plan: 1, pay: 2, ref: 3 }[k];
+    const back = k === 'ref' ? "app.proGo('pay')" : k === 'pay' ? "app.proGo('')" : '';
     document.getElementById('pro-body').innerHTML = `
-      <div class="flex items-center justify-between gap-3">${this.proTag()}<button onclick="document.getElementById('pro-dialog').close()" aria-label="Close" class="w-11 h-11 -mr-2 rounded-lg text-slate-400 hover:text-white flex items-center justify-center"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
-      ${st ? `<div class="pro-state ${st.cls}" role="status"><b>${esc(st.title)}</b><span>${esc(st.text)}</span></div>` : ''}
-      <h2 id="pro-title" class="pro-price"><b>₱${P.price}</b> <span>/ ${P.days} days</span></h2>
-      <ul class="pro-feat">${li('Full board run: 100 items per area, with a PRC-style Report of Rating')}${li('Summaries, drawings and Vault practice in the Standards Vault')}${li('Tablet mode scratch paper')}${li('Create and lead a study group')}${li('Pro badge on the leaderboards')}</ul>
-      ${st?.noForm ? '' : `
-      <ol class="pro-steps">
-        <li><div>Pay ₱${P.price} with GCash
-          <div class="pay-card">
-            <img src="${P.qr}" alt="GCash QR code for ₱${P.price}" width="184" height="184" />
-            <div class="pay-info"><span class="label-mono">Pay to</span><b>${esc(P.payTo)}</b><small>${esc(P.payName)}<br>${esc(P.payNumber)}</small>
-              <a class="ow-btn" href="${P.qrCard}" download="bayaw-pro-qr.png"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Save QR</a></div>
-          </div>
-          <p class="pay-hint">The amount is already in the code. On your phone, save the QR, then open GCash, tap QR and upload it.</p></div></li>
-        <li><label class="block">Type the GCash reference number<input id="pro-ref" class="ow-field mt-1.5 font-mono" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="13 digits" value="${esc(typed)}" /></label><div id="pro-err" class="hidden text-[13px] text-rose-400 mt-1.5" role="alert"></div></li>
-        <li><button id="pro-send" class="ow-btn primary w-full h" onclick="app.sendPro()">I've paid, send for approval</button><p class="text-xs text-slate-400 mt-2">Pro lasts ${P.days} days from approval and does not renew by itself. <a href="./terms/#pro" class="underline">Payment terms</a></p></li>
-      </ol>`}`;
+      <div class="pro-top">${back ? `<button class="pro-x" onclick="${back}" aria-label="Back">${ic('arrow-left')}</button>` : `<span class="pro-crown-s">${ic('crown')}</span>`}<b>Bayaw Pro</b><button class="pro-x" onclick="app.closePro()" aria-label="Close">${ic('x')}</button></div>
+      ${n ? `<div class="pro-prog" role="img" aria-label="Step ${n} of 3">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>` : ''}
+      <div class="pro-scr">${main}</div><div class="pro-foot">${foot}</div>`;
+    if (document.getElementById('pro-dialog').open) document.getElementById(k === 'ref' ? 'pro-ref' : 'pro-title')?.focus();
+  }
+
+  proType(el) {
+    this.proRef = el.value.replace(/\D/g, '').slice(0, 13);
+    el.value = this.fmtRef(this.proRef);
+    document.getElementById('pro-n').textContent = `${this.proRef.length} / 13`;
+    document.getElementById('pro-err').textContent = '';
   }
 
   async sendPro() {
-    const ref = (document.getElementById('pro-ref').value || '').replace(/\D/g, ''), err = document.getElementById('pro-err'), btn = document.getElementById('pro-send');
-    const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); };
-    if (ref.length !== 13) return fail('The reference number has 13 digits. Check your GCash receipt.');
+    const ref = this.proRef, err = document.getElementById('pro-err'), btn = document.getElementById('pro-send');
+    if (ref.length !== 13) { const m = 13 - ref.length; err.textContent = `${m} digit${m > 1 ? 's' : ''} missing.`; document.getElementById('pro-ref').focus(); return; }
+    if (btn.disabled) return;
     btn.disabled = true;
     try {
       const res = await this.apiCall('POST', { action: 'pro_request', ref });
       const data = await res.json();
-      if (!res.ok || !data.ok) { fail(data.error || 'It did not send. Please try again.'); return; }
-      this.proReq = { ref, status: 'pending' };
+      if (!res.ok || !data.ok) { err.textContent = data.error || 'It did not send. Please try again.'; return; }
+      this.proReq = { ref, status: 'pending' }; this.proStep = '';
       this.renderPro();
-    } catch (e) { fail('Could not reach the server. Check your connection and try again.'); }
+    } catch (e) { err.textContent = 'Could not reach the server. Check your connection and try again.'; }
     finally { btn.disabled = false; }
   }
 
