@@ -54,7 +54,7 @@ class AgriBoardApp {
     this.pvpLocked = false;
 
     this.liveLeaderboard = { totalReviewees: 0, progression: [], pvp: [], allUsers: [], connected: false };
-    this.promoState = { active: false, enabled: false, endsAt: 0, trialDays: 5 };
+    this.promoState = { active: false, enabled: false, endsAt: 0 };
     this.syncDebounceTimer = null;
     this.adminPasscode = sessionStorage.getItem('bayaw_admin_passcode') || '';
     this.isAdminVerified = !!this.adminPasscode;
@@ -288,6 +288,7 @@ class AgriBoardApp {
       const submit = () => {
         if (!field) return done(true);
         const v = field.value.trim();
+        if (input?.days && !(Number.isInteger(+v) && +v >= 1 && +v <= 365)) { const e = wrap.querySelector('.ow-ask-err'); e.textContent = 'Type a whole number from 1 to 365.'; e.classList.remove('hidden'); return; }
         if (input?.min && v.length < input.min) { const e = wrap.querySelector('.ow-ask-err'); e.textContent = `Use at least ${input.min} characters.`; e.classList.remove('hidden'); return; }
         done(v);
       };
@@ -318,10 +319,10 @@ class AgriBoardApp {
   owStats() {
     const $ = (id) => document.getElementById(id);
     const a = this.owAccts || [];
-    const expiring = a.filter(x => x.accessExpiresAt && x.daysRemaining > 0 && x.daysRemaining <= 3).length;
+    const expiring = a.filter(x => this.proEnding(x)).length;
     if ($('ow-online')) $('ow-online').textContent = a.filter(x => x.isOnline).length;
     if ($('ow-accounts')) $('ow-accounts').textContent = (this.owTotal ?? a.length).toLocaleString();
-    if ($('ow-accounts-sub')) $('ow-accounts-sub').textContent = expiring ? `accounts · ${expiring} expiring` : 'accounts';
+    if ($('ow-accounts-sub')) $('ow-accounts-sub').textContent = expiring ? `accounts · ${expiring} Pro ending` : 'accounts';
     const n = (this.owFeedback || []).length;
     if ($('ow-inbox')) $('ow-inbox').textContent = n;
     if ($('ow-tab-n')) { $('ow-tab-n').textContent = n; $('ow-tab-n').classList.toggle('hidden', !n); }
@@ -369,20 +370,16 @@ class AgriBoardApp {
   }
 
   async adminGenerateAccessCode() {
-    const label = (document.getElementById('admin-access-label')?.value || '').trim();
-    const maxUses = parseInt(document.getElementById('admin-access-maxuses')?.value || '1', 10);
-    const duration = document.getElementById('admin-access-duration')?.value || 'unli';
-    const res = await this.apiCall('POST', { action: 'admin_generate_access_code', label, maxUses, duration });
-    const data = await res.json();
-    if (res.ok && data.code) {
-      const lblInput = document.getElementById('admin-access-label');
-      if (lblInput) lblInput.value = '';
-      navigator.clipboard?.writeText(data.code);
-      await this.loadAdminAccessCodes();
-      this.owToast(`Made and copied ${data.code} · ${data.durationLabel} · ${data.maxUses} ${data.maxUses === 1 ? 'person' : 'people'}`);
-    } else {
-      this.owToast(data.error || 'Could not make the access code.');
-    }
+    const note = document.getElementById('admin-access-label');
+    const days = Number(document.getElementById('admin-access-days').value), maxUses = Number(document.getElementById('admin-access-maxuses').value);
+    if (!Number.isInteger(days) || days < 1 || days > 365) return this.owToast('Type a number of days from 1 to 365.');
+    let d = {};
+    try { const res = await this.apiCall('POST', { action: 'admin_pro_make_code', label: note.value.trim(), maxUses, days }); d = await res.json(); } catch (e) {}
+    if (!d.code) return this.owToast(d.error || 'Could not make the code.');
+    note.value = '';
+    navigator.clipboard?.writeText(d.code);
+    await this.loadAdminAccessCodes();
+    this.owToast(`Made and copied ${d.code}. Gives ${days} day${days > 1 ? 's' : ''} of Pro.`);
   }
 
   async loadAdminAccessCodes() {
@@ -401,7 +398,7 @@ class AgriBoardApp {
         const full = c.uses >= c.maxUses;
         return `<div class="ow-row">
           <div class="min-w-0"><span class="ow-code">${esc(c.code)}</span>
-            <div class="ow-meta flex flex-wrap items-center gap-2 mt-1"><span class="ow-tag gold">${esc(c.durationLabel || 'Unlimited')}</span>${c.label ? `<span>${esc(c.label)}</span>` : ''}<span class="ow-meter ${full ? 'full' : ''}"><i style="width:${Math.min(100, c.uses / Math.max(1, c.maxUses) * 100)}%"></i></span><span class="font-mono text-xs" ${full ? 'style="color:rgb(var(--c-rust-400))"' : ''}>${c.uses} / ${c.maxUses} used${full ? ' · full' : ''}</span></div></div>
+            <div class="ow-meta flex flex-wrap items-center gap-2 mt-1"><span class="ow-tag gold">${c.durationDays === 1 ? '1 day of Pro' : `${c.durationDays || 30} days of Pro`}</span>${c.label ? `<span>${esc(c.label)}</span>` : ''}<span class="ow-meter ${full ? 'full' : ''}"><i style="width:${Math.min(100, c.uses / Math.max(1, c.maxUses) * 100)}%"></i></span><span class="font-mono text-xs" ${full ? 'style="color:rgb(var(--c-rust-400))"' : ''}>${c.uses} / ${c.maxUses} used${full ? ' · full' : ''}</span></div></div>
           <div class="flex gap-1.5"><button onclick="app.owCopy(app.owCodes[${i}].code)" class="ow-btn sm"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button><button onclick="app.adminDeleteAccessCode(app.owCodes[${i}].code)" aria-label="Delete code ${esc(c.code)}" class="ow-btn sm danger"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg></button></div>
         </div>`;
       }).join('');
@@ -429,11 +426,12 @@ class AgriBoardApp {
     const tests = {
       all: () => true,
       online: a => a.isOnline,
-      expiring: a => a.accessExpiresAt && a.daysRemaining > 0 && a.daysRemaining <= 3,
-      expired: a => a.accessExpiresAt && a.daysRemaining <= 0,
+      pro: a => a.isPro,
+      ending: a => this.proEnding(a),
+      free: a => !a.isPro && !a.isOwner,
       revoked: a => a.revoked,
     };
-    const names = { all: 'All', online: 'Online', expiring: 'Expiring', expired: 'Expired', revoked: 'Revoked' };
+    const names = { all: 'All', online: 'Online', pro: 'Pro', ending: 'Pro ending', free: 'Free', revoked: 'Revoked' };
     document.getElementById('ow-people-chips').innerHTML = Object.keys(tests).map(k => {
       const n = all.filter(tests[k]).length;
       return (k === 'all' || n) ? `<button class="ow-chip ${f === k ? 'on' : ''}" aria-pressed="${f === k}" onclick="app.owPeople='${k}'; app.renderAdminAccounts()">${names[k]} ${n}</button>` : '';
@@ -446,9 +444,10 @@ class AgriBoardApp {
       return;
     }
     box.innerHTML = list.map(([a, i]) => {
-      let plan = `<span class="ow-tag green">Unlimited</span>`;
-      if (a.isOwner) plan = `<span class="ow-tag gold">Owner</span>`;
-      else if (a.accessExpiresAt) plan = a.daysRemaining <= 0 ? `<span class="ow-tag rust">Expired</span>` : `<span class="ow-tag ${a.daysRemaining <= 3 ? 'rust' : 'gold'}">${a.daysRemaining}d left</span>`;
+      let plan = 'Free';
+      if (a.isOwner) plan = 'Owner';
+      else if (this.proForever(a.proUntil)) plan = 'Pro, no end date';
+      else if (a.isPro) plan = `Pro until ${this.proDate(a.proUntil)}`;
       const tags = [
         a.isOwner ? `<span class="ow-tag gold"><svg class="ic" aria-hidden="true"><use href="#i-crown"/></svg>Owner</span>` : '',
         a.fullMockAccess && !a.isOwner ? `<span class="ow-tag green"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg>Full mock</span>` : '',
@@ -458,11 +457,11 @@ class AgriBoardApp {
       ].join('');
       const actions = a.isOwner
         ? `<span class="ow-prot"><svg class="ic" aria-hidden="true"><use href="#i-crown"/></svg>Owner account, protected</span>`
-        : `<span class="ow-extend"><select id="renew-sel-${i}" aria-label="Extend ${esc(a.name)} by"><option value="1d">+1 day</option><option value="3d">+3 days</option><option value="7d" selected>+1 week</option><option value="14d">+2 weeks</option><option value="30d">+1 month</option><option value="90d">+3 months</option><option value="unli">Unlimited</option></select><button onclick="app.adminAcct(${i}, 'renew')">Extend</button></span>
-          <span class="relative"><button onclick="app.owMenu(this)" aria-label="More actions for ${esc(a.name)}" aria-haspopup="menu" class="ow-btn sm !w-9 !px-0"><svg class="ic" aria-hidden="true"><use href="#i-ellipsis-vertical"/></svg></button>
+        : `          <span class="relative"><button onclick="app.owMenu(this)" aria-label="More actions for ${esc(a.name)}" aria-haspopup="menu" class="ow-btn sm !w-9 !px-0"><svg class="ic" aria-hidden="true"><use href="#i-ellipsis-vertical"/></svg></button>
             <span class="ow-menu hidden" role="menu">
-              <button role="menuitem" onclick="app.adminAcct(${i}, 'pro')"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>${a.isPro ? 'End Pro' : 'Give 30 days of Pro'}</button>
+              ${this.proForever(a.proUntil) ? '' : `<button role="menuitem" onclick="app.adminAcct(${i}, 'prodays')"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>${a.isPro ? 'Add Pro days' : 'Give Pro days'}</button>`}
               ${this.proForever(a.proUntil) ? '' : `<button role="menuitem" onclick="app.adminAcct(${i}, 'proall')"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>Give unlimited Pro</button>`}
+              ${a.isPro ? `<button role="menuitem" onclick="app.adminAcct(${i}, 'proend')"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>End Pro</button>` : ''}
               <button role="menuitem" onclick="app.adminAcct(${i}, 'mock')"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg>${a.fullMockAccess ? 'Remove full mock exam' : 'Give full mock exam'}</button>
               <button role="menuitem" onclick="app.adminAcct(${i}, 'password')"><svg class="ic" aria-hidden="true"><use href="#i-key-round"/></svg>Reset password</button>
               <hr>
@@ -472,7 +471,7 @@ class AgriBoardApp {
       return `<div class="ow-acct">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-1.5"><span class="ow-dot ${a.isOnline ? '' : 'off'}" title="${a.isOnline ? 'Online' : 'Offline'}"></span><b class="font-semibold text-[15px]">${esc(a.name)}</b>${tags}</div>
-          <div class="ow-meta mt-0.5">Code <span class="font-mono text-xs">${esc(a.accessCodeUsed || '–')}</span> · ${plan}${a.isOnline ? ' · online now' : ''}</div>
+          <div class="ow-meta mt-0.5">${plan} · code <span class="font-mono text-xs">${esc(a.accessCodeUsed || '–')}</span>${a.isOnline ? ' · online now' : ''}</div>
         </div>
         <div class="ow-acct-act">${actions}</div>
       </div>`;
@@ -484,8 +483,8 @@ class AgriBoardApp {
     const a = (this.owAccts || [])[i];
     if (!a) return;
     document.querySelectorAll('.ow-menu').forEach(m => m.classList.add('hidden'));
-    if (act === 'renew') return this.adminRenewAccount(a.usernameKey, a.name, document.getElementById(`renew-sel-${i}`));
-    if (act === 'pro') return this.adminProGrant(a, a.isPro ? 0 : this.PRO.days);
+    if (act === 'prodays') return this.adminProDays(a.usernameKey, a.name);
+    if (act === 'proend') return this.adminProGrant(a, 0);
     if (act === 'proall') return this.adminProGrant(a, -1);
     if (act === 'mock') return this.adminToggleFullMock(a.usernameKey, !a.fullMockAccess, a.name);
     if (act === 'password') return this.adminResetUserPassword(a.usernameKey, a.name);
@@ -502,35 +501,21 @@ class AgriBoardApp {
     // Update Auth Modal Promo Banner & Access Code Label
     const banner = document.getElementById('auth-promo-banner');
     const countdown = document.getElementById('auth-promo-countdown');
-    const codeLabel = document.getElementById('auth-access-code-label');
-    const codeHint = document.getElementById('auth-access-code-hint');
-
     if (banner) {
       if (isActive && this.authMode === 'register') {
         banner.classList.remove('hidden');
-        if (countdown) countdown.textContent = `Sign up in the next ${hrsLeft}h to get ${p.trialDays || 5} days free. No access code needed.`;
+        if (countdown) countdown.textContent = `Sign up in the next ${hrsLeft}h and get ${this.PRO.days} days of Bayaw Pro free.`;
       } else {
         banner.classList.add('hidden');
       }
     }
-    if (codeLabel) {
-      codeLabel.textContent = isActive
-        ? 'Access code (optional)'
-        : 'Access code';
-    }
-    if (codeHint) {
-      codeHint.innerHTML = isActive
-        ? `Leave blank to get ${p.trialDays || 5} days free, or enter an invite code.`
-        : 'Ask the owner for an invite code.';
-    }
-
     // Owner console promo card
     const adminPill = document.getElementById('admin-promo-status-pill');
     if (adminPill) {
       adminPill.textContent = isActive ? `On · ${hrsLeft}h left` : 'Off';
       adminPill.className = `ow-tag ${isActive ? 'green' : 'gray'}`;
       const start = document.getElementById('ow-promo-start'), stop = document.getElementById('ow-promo-stop');
-      if (start) start.lastChild.textContent = isActive ? 'Restart 48-hour promo' : 'Start 48-hour promo';
+      if (start) start.lastChild.textContent = isActive ? 'Restart 24-hour promo' : 'Start 24-hour promo';
       if (stop) stop.disabled = !isActive;
     }
   }
@@ -541,20 +526,7 @@ class AgriBoardApp {
     if (res.ok && data.promo) {
       this.promoState = data.promo;
       this.updatePromoUI();
-      this.owToast(enabled ? `Promo started. New sign-ups get ${trialDays} days free for 48 hours.` : 'Promo stopped. New sign-ups need an access code again.');
-    }
-  }
-
-  async adminRenewAccount(usernameKey, displayName, sel) {
-    const duration = sel ? sel.value : '7d';
-    const labelText = sel ? sel.options[sel.selectedIndex].text : duration;
-    if (!await this.owAsk({ title: `Extend ${displayName}?`, body: `Adds ${labelText.replace('+', '')} of access.`, ok: 'Extend' })) return;
-    const res = await this.apiCall('POST', { action: 'admin_renew_account', usernameKey, duration });
-    if (res.ok) {
-      await this.loadAdminAccounts();
-      this.owToast(`Extended ${displayName} (${labelText})`);
-    } else {
-      this.owToast('Could not extend that account.');
+      this.owToast(enabled ? `Promo started. For ${hours} hours, new accounts get ${trialDays} days of Pro.` : 'Promo stopped. New accounts are still free, without Pro.');
     }
   }
 
@@ -595,7 +567,7 @@ class AgriBoardApp {
   }
 
   async adminDeleteAccessCode(code) {
-    if (!await this.owAsk({ title: `Delete code ${code}?`, body: 'Nobody new can sign up with it. People who already used it keep their access.', ok: 'Delete code', danger: true })) return;
+    if (!await this.owAsk({ title: `Delete code ${code}?`, body: 'Nobody new can sign up with it. People who already used it keep their Pro days.', ok: 'Delete code', danger: true })) return;
     await this.apiCall('POST', { action: 'admin_delete_access_code', code });
     await this.loadAdminAccessCodes();
     this.owToast(`Deleted ${code}`);
@@ -976,7 +948,7 @@ class AgriBoardApp {
           window.bayawSignOut?.();
           this.user = this.loadUserState();
           this.openAuthModal('login');
-          this.owAsk({ title: 'Your access has ended', body: data.reason || 'Ask the owner for a new access code to keep reviewing.', ok: 'OK', cancel: false });
+          this.owAsk({ title: 'Your access has ended', body: data.reason || 'Message the owner if you think this is a mistake.', ok: 'OK', cancel: false });
         }
       }
     } catch (e) {}
@@ -3104,6 +3076,7 @@ class AgriBoardApp {
   proLocked() { return this.proLive() && !this.isPro(); }
   canCreateGroup() { return this.isPro(); }
   proTag(t = 'PRO') { return `<span class="pro-tag"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>${t}</span>`; }
+  proEnding(a) { return a.isPro && a.proUntil - Date.now() <= 3 * 86400000; }
   proForever(ms) { return ms > 253402214400000; } // unlimited is stored as the end of year 9999
   proDate(ms) { return new Date(ms).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }); }
 
@@ -3226,10 +3199,16 @@ class AgriBoardApp {
     await this.adminProCall({ action: `admin_pro_${act}`, id: r.id }, act === 'approve' ? `${r.name} has Pro` : `Rejected ${r.name}'s request`);
   }
 
-  // days: 30, 0 = end now, -1 = unlimited
+  // Any number of days, added on top of the Pro they have
+  async adminProDays(usernameKey, name) {
+    const v = await this.owAsk({ title: `Give ${name} Pro`, body: 'How many days? 1 to 365. They are added on top of any Pro they have.', ok: 'Give Pro', input: { type: 'number', value: String(this.PRO.days), days: true } });
+    if (!v) return;
+    await this.adminProCall({ action: 'admin_pro_set', usernameKey, days: Number(v) }, `${name} got ${v} day${v === '1' ? '' : 's'} of Pro`);
+  }
+
+  // days: 0 = end now, -1 = unlimited
   async adminProGrant(a, days) {
-    const ask = days > 0 ? { title: `Give ${a.name} ${days} days of Pro?`, body: 'No payment is recorded.', ok: 'Give Pro' }
-      : days < 0 ? { title: `Give ${a.name} unlimited Pro?`, body: 'It never ends, unless you end it here. No payment is recorded.', ok: 'Give unlimited' }
+    const ask = days < 0 ? { title: `Give ${a.name} unlimited Pro?`, body: 'It never ends, unless you end it here. No payment is recorded.', ok: 'Give unlimited' }
       : { title: `End Pro for ${a.name}?`, body: 'The account goes back to Free. Nothing is deleted.', ok: 'End Pro', danger: true };
     if (!await this.owAsk(ask)) return;
     await this.adminProCall({ action: 'admin_pro_set', usernameKey: a.usernameKey, days }, days ? `${a.name} has ${days < 0 ? 'unlimited ' : ''}Pro` : `${a.name} is on Free`);
@@ -4303,16 +4282,7 @@ class AgriBoardApp {
   }
 
   async adminQuickRewardReviewer(usernameKey, senderName) {
-    const duration = await this.owAsk({ title: `Reward ${senderName}`, body: 'Add bonus access days for sharing a reviewer.', ok: 'Give reward',
-      options: [['1d', '+1 day'], ['3d', '+3 days'], ['7d', '+1 week'], ['14d', '+2 weeks'], ['30d', '+1 month'], ['90d', '+3 months'], ['unli', 'Unlimited']], });
-    if (!duration) return;
-    const res = await this.apiCall('POST', { action: 'admin_renew_account', usernameKey, duration });
-    if (res.ok) {
-      await this.loadAdminAccounts();
-      this.owToast(`Rewarded ${senderName} with ${duration === 'unli' ? 'unlimited access' : `+${duration}`}`);
-    } else {
-      this.owToast(`Could not find ${senderName}'s account to reward.`);
-    }
+    await this.adminProDays(usernameKey, senderName);
   }
 
   escapeHtml(str) {

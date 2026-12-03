@@ -129,7 +129,7 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
         .sort((a, b) => ((b.pvpWins || 0) - (a.pvpWins || 0)) || ((a.pvpLosses || 0) - (b.pvpLosses || 0)) || (b.rp - a.rp))
         .slice(0, 100);
 
-      const promoVal = cfg?.value || { enabled: true, endsAt: Date.now() + 48 * 3600 * 1000, trialDays: 5 };
+      const promoVal = cfg?.value || { enabled: false, endsAt: 0 };
       const promoActive = !!(promoVal.enabled && promoVal.endsAt > Date.now());
 
       return okRes({
@@ -141,8 +141,7 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
         promo: {
           active: promoActive,
           enabled: !!promoVal.enabled,
-          endsAt: promoVal.endsAt || 0,
-          trialDays: promoVal.trialDays || 5
+          endsAt: promoVal.endsAt || 0
         }
       });
     }
@@ -437,7 +436,7 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
         ok: true,
         isOwnerMaster,
         user: {
-          id: `acc_${key}`, usernameKey: key, name: displayName,
+          id: `acc_${key}`, usernameKey: key, name: displayName, proUntil: res.proUntil || 0,
           isOwner: isOwnerMaster, title: res.title || '',
           xp: 0, rp: 1200, pvpWins: 0, pvpLosses: 0, bestTimeSec: null, srs: {}
         }

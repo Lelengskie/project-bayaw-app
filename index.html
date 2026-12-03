@@ -146,7 +146,7 @@
         <span class="label-mono">Questions</span>
         <h2>Before you sign up</h2>
         <div class="wl-faq">
-          <details class="wl-card" open><summary>Is it free?</summary><p>Yes, for now. During launch periods anyone can sign up free. Otherwise the owner gives access codes. If a paid plan comes later, the price is shown before you pay.</p></details>
+          <details class="wl-card" open><summary>Is it free?</summary><p>Yes. Anyone can make a free account, and it does not run out. Bayaw Pro is an optional paid plan with extra tools, and the price is shown before you pay.</p></details>
           <details class="wl-card"><summary>Is this from the PRC?</summary><p>No. Project Bayaw is an independent reviewer and is not affiliated with the PRC or the Board of Agricultural and Biosystems Engineering.</p></details>
           <details class="wl-card"><summary>Can I use it on my phone?</summary><p>Yes. It runs in your phone's browser, and you can install it to your home screen like an app.</p></details>
           <details class="wl-card"><summary>Will I lose my progress?</summary><p>No. Your progress saves to your account, so it follows you to any phone or computer you sign in on.</p></details>
@@ -232,13 +232,13 @@
 
             <div id="auth-promo-banner" class="hidden border-l-2 border-amber-400 bg-amber-950 rounded-r-lg px-3.5 py-2.5 space-y-0.5">
               <div class="label-mono !text-amber-300">Launch promo</div>
-              <div id="auth-promo-countdown" class="text-sm text-white">Create an account without an access code during our launch.</div>
+              <div id="auth-promo-countdown" class="text-sm text-white">New accounts get 30 days of Bayaw Pro free during our launch.</div>
             </div>
 
             <div id="auth-access-code-wrap" class="hidden space-y-1.5">
-              <label for="auth-access-code-input" id="auth-access-code-label" class="block text-sm font-medium">Access code</label>
+              <label for="auth-access-code-input" id="auth-access-code-label" class="block text-sm font-medium">Code (optional)</label>
               <input id="auth-access-code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter your code" class="field font-mono uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal placeholder:font-sans" />
-              <p id="auth-access-code-hint" class="text-xs text-slate-400">Ask the owner for an invite code.</p>
+              <p id="auth-access-code-hint" class="text-xs text-slate-400">Leave this blank if you don't have one. Your account is free.</p>
             </div>
 
             <div id="auth-error-msg" role="alert" class="hidden border-l-2 border-rose-400 bg-rose-950 rounded-r-lg px-3.5 py-2.5 text-sm text-rose-300"></div>
@@ -1398,7 +1398,7 @@
 
           <div class="ow-tabs" role="tablist" aria-label="Owner sections">
             <button role="tab" data-ow-tab="people" onclick="app.adminTab('people')"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg>People</button>
-            <button role="tab" data-ow-tab="access" onclick="app.adminTab('access')"><svg class="ic" aria-hidden="true"><use href="#i-ticket"/></svg>Access</button>
+            <button role="tab" data-ow-tab="access" onclick="app.adminTab('access')"><svg class="ic" aria-hidden="true"><use href="#i-ticket"/></svg>Sign-ups</button>
             <button role="tab" data-ow-tab="pro" onclick="app.adminTab('pro')"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>Pro <span id="ow-pro-n" class="ow-n hidden">0</span></button>
             <button role="tab" data-ow-tab="inbox" onclick="app.adminTab('inbox')"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg>Inbox <span id="ow-tab-n" class="ow-n hidden">0</span></button>
             <button role="tab" data-ow-tab="tools" onclick="app.adminTab('tools')"><svg class="ic" aria-hidden="true"><use href="#i-wrench"/></svg>Tools</button>
@@ -1408,10 +1408,10 @@
           <div data-ow-pane="people" class="space-y-3">
             <section class="panel ow-box">
               <div class="ow-box-hd">
-                <div><div class="label-mono">Accounts</div><h2 class="ow-h2">Reviewees and their access</h2></div>
+                <div><div class="label-mono">Accounts</div><h2 class="ow-h2">Reviewees and their plan</h2></div>
                 <button onclick="app.loadAdminAccounts()" class="ow-btn sm"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Refresh</button>
               </div>
-              <div class="ow-search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="ow-people-q" type="search" oninput="app.renderAdminAccounts()" placeholder="Search a name or access code" aria-label="Search accounts" autocomplete="off" class="ow-field" /></div>
+              <div class="ow-search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="ow-people-q" type="search" oninput="app.renderAdminAccounts()" placeholder="Search a name or code" aria-label="Search accounts" autocomplete="off" class="ow-field" /></div>
               <div id="ow-people-chips" class="ow-chips"></div>
               <div id="admin-accounts-tbody"></div>
             </section>
@@ -1445,22 +1445,21 @@
               <div class="ow-promo">
                 <div>
                   <div class="flex flex-wrap items-center gap-2"><span class="label-mono">Launch promo</span><span id="admin-promo-status-pill" class="ow-tag gray">Off</span></div>
-                  <h2 class="ow-h2 mt-1.5">Free trial sign-ups</h2>
-                  <p class="ow-sub">For 48 hours, anyone who signs up gets 5 days free with no access code. It switches back to code-only by itself.</p>
+                  <h2 class="ow-h2 mt-1.5">30 days of Pro for new accounts</h2>
+                  <p class="ow-sub">For 24 hours, every new account gets 30 days of Pro. It stops by itself. After that, accounts are still free to make, without Pro.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <button onclick="app.adminSetPromo(true, 48, 5)" id="ow-promo-start" class="ow-btn primary"><svg class="ic" aria-hidden="true"><use href="#i-gift"/></svg>Start 48-hour promo</button>
-                  <button onclick="app.adminSetPromo(false, 0, 5)" id="ow-promo-stop" class="ow-btn danger">Stop now</button>
+                  <button onclick="app.adminSetPromo(true, 24, 30)" id="ow-promo-start" class="ow-btn primary"><svg class="ic" aria-hidden="true"><use href="#i-gift"/></svg>Start 24-hour promo</button>
+                  <button onclick="app.adminSetPromo(false, 0, 30)" id="ow-promo-stop" class="ow-btn danger">Stop now</button>
                 </div>
               </div>
             </section>
 
             <section class="panel ow-box">
-              <div class="ow-box-hd"><div><div class="label-mono">Access codes</div><h2 class="ow-h2">Make an invite code</h2><p class="ow-sub">A reviewee enters it when they sign up. The new code is copied for you.</p></div></div>
+              <div class="ow-box-hd"><div><div class="label-mono">Pro codes</div><h2 class="ow-h2">Make a code for free Pro</h2><p class="ow-sub">Accounts are free, so a code only adds Pro. A new reviewee types it when they sign up and gets that many days. The new code is copied for you.</p></div></div>
               <div class="ow-gen">
                 <div><label for="admin-access-label" class="label-mono block mb-1.5">Note</label><input id="admin-access-label" type="text" maxlength="40" placeholder="e.g. Batch 3, CLSU group" class="ow-field" /></div>
-                <div><label for="admin-access-duration" class="label-mono block mb-1.5">Access length</label>
-                  <select id="admin-access-duration" class="ow-field"><option value="3d">3 days</option><option value="7d">7 days</option><option value="30d">1 month</option><option value="90d">3 months</option><option value="unli" selected>Unlimited</option></select></div>
+                <div><label for="admin-access-days" class="label-mono block mb-1.5">Days of Pro</label><input id="admin-access-days" type="number" inputmode="numeric" min="1" max="365" value="30" class="ow-field" /></div>
                 <div><label for="admin-access-maxuses" class="label-mono block mb-1.5">Uses</label>
                   <select id="admin-access-maxuses" class="ow-field"><option value="1">1 person</option><option value="5">5 people</option><option value="20">20 people</option><option value="100">100 people</option></select></div>
                 <button onclick="app.adminGenerateAccessCode()" class="ow-btn primary h"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Make code</button>
@@ -1740,8 +1739,8 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./supabase-api.js?v=20261203f"></script>
-  <script src="./app.js?v=20261203f"></script>
+  <script src="./supabase-api.js?v=20261203g"></script>
+  <script src="./app.js?v=20261203h"></script>
   <script src="./mock-exam.js?v=20261203b"></script>
   <script src="./notes-pad.js?v=20261129e"></script>
   <script src="./sfx.js?v=20261129e"></script>
