@@ -187,6 +187,7 @@ class AgriBoardApp {
         if (me) {
           this.user.isOwner = !!me.isOwner;
           this.user.title = me.title || '';
+          if (me.proUntil > 0) this.setProUntil(me.proUntil); // a fallback list has no Pro dates, so 0 is not trusted
           this.updateOwnerBadgeUI();
         }
         this.renderLeaderboards();
@@ -3068,7 +3069,7 @@ class AgriBoardApp {
 
   // ==================== BAYAW PRO ====================
   // Locks stay off until live is true (run supabase-pro.sql first), so nobody loses a feature before they can pay for it.
-  PRO = { live: false, price: 100, days: 30, payTo: 'Bayaw-App', payName: 'BR**N LE***R T.', payNumber: '+63 945 225 ••••', qr: './pay/qr.svg', qrCard: './pay/bayaw-pro-qr.png' };
+  PRO = { live: true, price: 100, days: 30, payTo: 'Bayaw-App', payName: 'BR**N LE***R T.', payNumber: '+63 945 225 ••••', qr: './pay/qr.svg', qrCard: './pay/bayaw-pro-qr.png' };
 
   // localhost shows the locks so the Pro screens can be checked before launch
   proLive() { return this.PRO.live || ['localhost', '127.0.0.1'].includes(location.hostname); }
