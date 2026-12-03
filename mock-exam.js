@@ -129,7 +129,7 @@
     reviewFilter: 'missed', // 'missed' | 'flagged' | 'all'
 
     hasFullAccess() {
-      return !!(window.app?.user?.isOwner || this.fullMockAccess);
+      return !!(window.app?.isPro() || this.fullMockAccess);
     },
 
     loadLocalState() {
@@ -214,16 +214,18 @@
 
       // Update access badge
       const badge = document.getElementById('mock-access-badge');
+      const tier = document.getElementById('mock-full-tier');
+      if (tier) tier.textContent = window.app?.proLive() ? 'PRO' : 'OWNER-GRANTED';
       if (badge) {
         if (window.app?.user?.isOwner) {
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-xs font-black text-amber-300';
           badge.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-crown"/></svg> OWNER — Full 100-Item PRC Board Exam Unlocked';
         } else if (unlocked) {
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-xs font-black text-emerald-300';
-          badge.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-circle-check"/></svg> FULL BOARD MOCK UNLOCKED · GIVEN BY THE OWNER';
+          badge.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-circle-check"/></svg> FULL BOARD MOCK UNLOCKED · ' + (window.app?.isPro() ? 'PRO' : 'GIVEN BY THE OWNER');
         } else {
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/45 text-xs font-extrabold text-sky-200';
-          badge.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg> 50-Item Quick Mocks FREE • Full 100-Item Board Mock is Owner-Granted';
+          badge.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg> 50-Item Quick Mocks FREE • Full 100-Item Board Mock is ' + (window.app?.proLive() ? 'Pro' : 'Owner-Granted');
         }
       }
 
@@ -300,9 +302,9 @@
               <p class="text-xs text-slate-300 max-w-xl mx-auto leading-relaxed">
                 Includes full <strong>100-item PRC TOS-weighted Area 1 (4h), Area 2 (5h), and Area 3 (6h)</strong> exams, multi-session <strong>3-Area Official Board Run</strong>, automated <strong>PRC GWA Grading (32% / 32% / 36% • ≥70% Passing & ≥50% Floor)</strong>, and your <strong>Shareable PRC Report of Rating Card</strong>.
               </p>
-              <div class="inline-block px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs font-bold text-amber-200">
+              ${window.app?.proLive() ? `<button onclick="app.openPro()" class="pro-btn min-h-[44px] px-5 rounded-xl text-sm font-semibold inline-flex items-center gap-2"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Unlock with Pro</button>` : `<div class="inline-block px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs font-bold text-amber-200">
                 <svg class="ic" aria-hidden="true"><use href="#i-crown"/></svg> Ask the owner (Bryan) to give your account full mock exam access.
-              </div>
+              </div>`}
             </div>
           `;
         } else {
@@ -517,6 +519,7 @@
 
     async startExam(areaId, tier = 'quick', isBoardRun = false) {
       if (tier === 'full' && !this.hasFullAccess()) {
+        if (window.app.proLive()) { window.app.openPro(); return; }
         window.app.owAsk({ title: 'The full board exam is locked', body: 'The full 100-item PRC board exam is given by the owner. Ask Bryan in Global Chat or Messenger to unlock it for your account.', ok: 'OK', cancel: false });
         return;
       }

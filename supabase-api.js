@@ -41,6 +41,7 @@ function userFromAccount(acc) {
     id: acc.id, usernameKey: acc.username_key, name: acc.name,
     isOwner: !!acc.is_owner, title: acc.title || '',
     fullMockAccess: !!(acc.full_mock_access || acc.is_owner),
+    proUntil: Number(acc.pro_until) || 0,
     mockHistory: Array.isArray(acc.mock_history) ? acc.mock_history : [],
     xp: acc.xp || 0, rp: acc.rp || 1200,
     pvpWins: acc.pvp_wins || 0, pvpLosses: acc.pvp_losses || 0,
@@ -79,12 +80,14 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
   try {
     if (method === 'GET') {
       const cols = 'id,username_key,name,is_owner,title,a1_levels,a2_levels,a3_levels,a1_mastered,a2_mastered,a3_mastered,total_mastered,xp,rp,pvp_wins,pvp_losses,best_time_sec,last_active_at,updated_at';
+      const groupCols = ',group_id,study_groups(id,name,school,leader_id)';
       // Study group comes in the same request (joined table), so groups cost no extra calls
       let [{ data: accs, error: accErr }, { data: cfg }] = await Promise.all([
-        sb.from('accounts').select(cols + ',group_id,study_groups(id,name,school,leader_id)'),
+        sb.from('accounts').select(cols + (window.app?.proLive() ? ',pro_until' : '') + groupCols),
         sb.from('app_config').select('value').eq('key', 'launch_promo').maybeSingle()
       ]);
-      // Before supabase-study-groups.sql is run the join fails: fall back to the plain list
+      // Before supabase-pro.sql (then supabase-study-groups.sql) is run those columns are missing: fall back
+      if (accErr) ({ data: accs, error: accErr } = await sb.from('accounts').select(cols + groupCols));
       if (accErr) ({ data: accs, error: accErr } = await sb.from('accounts').select(cols));
       if (accErr) return okRes({ error: accErr.message }, 500);
 
@@ -111,6 +114,7 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
         bestTimeSec: a.best_time_sec ?? null,
         lastActiveAt: a.last_active_at || 0,
         updatedAt: a.updated_at || 0,
+        proUntil: Number(a.pro_until) || 0,
         group: a.study_groups ? { id: a.study_groups.id, name: a.study_groups.name, school: a.study_groups.school || '', leaderId: a.study_groups.leader_id } : null
       }));
 
@@ -153,6 +157,11 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
     if (action === 'group_kick') return out(await callRpc('bayaw_group_kick', { p_member: String(body.memberId || '') }));
     if (action === 'group_code') return out(await callRpc('bayaw_group_code', {}));
     if (action === 'group_delete') return out(await callRpc('bayaw_group_delete', { p_pass: adminPasscode || '', p_group: String(body.groupId || '') }));
+
+    // BAYAW PRO (supabase-pro.sql): one-off calls only
+    if (action === 'pro_request') return out(await callRpc('bayaw_pro_request', { p_ref: String(body.ref || '') }));
+    if (action === 'pro_status') return out(await callRpc('bayaw_pro_status', {}));
+    if (action.startsWith('admin_pro_')) return out(await callRpc('bayaw_pro_admin', { p_pass: adminPasscode || '', p_action: action.slice(10), p: body }));
 
     // 1. GLOBAL CHAT
     if (action === 'chat_list') {
@@ -481,14 +490,18 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
     if (action === 'heartbeat') {
       const key = normKey(body.usernameKey);
       if (!key) return okRes({ ok: false }, 400);
-      const { data: acc } = await sb.from('accounts').select('is_owner,revoked,access_expires_at').eq('username_key', key).maybeSingle();
+      const hb = (cols) => sb.from('accounts').select(cols).eq('username_key', key).maybeSingle();
+      let { data: acc, error } = await hb('is_owner,revoked,access_expires_at' + (window.app?.proLive() ? ',pro_until' : '')); // not asked for before launch, when the column may not exist
+      // 42703: pro_until is missing until supabase-pro.sql is run
+      if (error?.code === '42703') ({ data: acc, error } = await hb('is_owner,revoked,access_expires_at'));
+      if (error) return okRes({ ok: false, error: error.message }, 500); // a failed check must not sign anyone out
       if (!acc) return okRes({ ok: false, kicked: true, reason: 'Account removed by Owner.' }, 403);
       if (!acc.is_owner && acc.revoked) return okRes({ ok: false, kicked: true, reason: 'Your access was revoked by the Owner.' }, 403);
       if (!acc.is_owner && acc.access_expires_at && acc.access_expires_at < Date.now()) {
         return okRes({ ok: false, kicked: true, reason: 'Your access pass has expired.' }, 403);
       }
       await sb.from('accounts').update({ last_active_at: Date.now() }).eq('username_key', key);
-      return okRes({ ok: true });
+      return okRes({ ok: true, proUntil: acc.pro_until === undefined ? undefined : Number(acc.pro_until) || 0 });
     }
 
     // 4. OWNER ADMIN ACTIONS (checked inside Supabase by bayaw_admin; simple ones are handled near the top)
@@ -514,6 +527,8 @@ window.bayawApi = async function(method, body = null, adminPasscode = '') {
           id: acc.id, usernameKey: acc.username_key, name: acc.name,
           isOwner: !!acc.is_owner, title: acc.title || '',
           fullMockAccess: !!(acc.full_mock_access || acc.is_owner),
+          proUntil: Number(acc.pro_until) || 0,
+          isPro: Number(acc.pro_until) > now,
           accessCodeUsed: acc.access_code_used || '—',
           accessDurationLabel: acc.access_duration_label || 'Unlimited',
           accessExpiresAt: acc.access_expires_at ?? null,

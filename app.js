@@ -216,6 +216,7 @@ class AgriBoardApp {
   }
 
   updateOwnerBadgeUI() {
+    this.paintProButtons();
     const tagEl = document.getElementById('header-owner-tag');
     if (!tagEl) return;
     if (this.user.isOwner || this.isAdminVerified) {
@@ -364,7 +365,7 @@ class AgriBoardApp {
   async refreshAdminUsers() {
     await this.fetchLiveLeaderboard();
     this.renderAdminUsersTable();
-    await Promise.all([this.loadAdminAccessCodes(), this.loadAdminAccounts(), this.loadAdminReviewers(), this.loadAdminFeedback()]);
+    await Promise.all([this.loadAdminAccessCodes(), this.loadAdminAccounts(), this.loadAdminReviewers(), this.loadAdminFeedback(), this.loadAdminPro()]);
   }
 
   async adminGenerateAccessCode() {
@@ -451,6 +452,7 @@ class AgriBoardApp {
       const tags = [
         a.isOwner ? `<span class="ow-tag gold"><svg class="ic" aria-hidden="true"><use href="#i-crown"/></svg>Owner</span>` : '',
         a.fullMockAccess && !a.isOwner ? `<span class="ow-tag green"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg>Full mock</span>` : '',
+        a.isPro ? this.proTag(this.proForever(a.proUntil) ? 'PRO UNLIMITED' : 'PRO') : '',
         (a.reviewersSent || 0) > 0 ? `<span class="ow-tag plum"><svg class="ic" aria-hidden="true"><use href="#i-file-text"/></svg>${a.reviewersSent} file${a.reviewersSent === 1 ? '' : 's'}</span>` : '',
         a.revoked ? `<span class="ow-tag rust">Revoked</span>` : '',
       ].join('');
@@ -459,6 +461,8 @@ class AgriBoardApp {
         : `<span class="ow-extend"><select id="renew-sel-${i}" aria-label="Extend ${esc(a.name)} by"><option value="1d">+1 day</option><option value="3d">+3 days</option><option value="7d" selected>+1 week</option><option value="14d">+2 weeks</option><option value="30d">+1 month</option><option value="90d">+3 months</option><option value="unli">Unlimited</option></select><button onclick="app.adminAcct(${i}, 'renew')">Extend</button></span>
           <span class="relative"><button onclick="app.owMenu(this)" aria-label="More actions for ${esc(a.name)}" aria-haspopup="menu" class="ow-btn sm !w-9 !px-0"><svg class="ic" aria-hidden="true"><use href="#i-ellipsis-vertical"/></svg></button>
             <span class="ow-menu hidden" role="menu">
+              <button role="menuitem" onclick="app.adminAcct(${i}, 'pro')"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>${a.isPro ? 'End Pro' : 'Give 30 days of Pro'}</button>
+              ${this.proForever(a.proUntil) ? '' : `<button role="menuitem" onclick="app.adminAcct(${i}, 'proall')"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>Give unlimited Pro</button>`}
               <button role="menuitem" onclick="app.adminAcct(${i}, 'mock')"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg>${a.fullMockAccess ? 'Remove full mock exam' : 'Give full mock exam'}</button>
               <button role="menuitem" onclick="app.adminAcct(${i}, 'password')"><svg class="ic" aria-hidden="true"><use href="#i-key-round"/></svg>Reset password</button>
               <hr>
@@ -481,6 +485,8 @@ class AgriBoardApp {
     if (!a) return;
     document.querySelectorAll('.ow-menu').forEach(m => m.classList.add('hidden'));
     if (act === 'renew') return this.adminRenewAccount(a.usernameKey, a.name, document.getElementById(`renew-sel-${i}`));
+    if (act === 'pro') return this.adminProGrant(a, a.isPro ? 0 : this.PRO.days);
+    if (act === 'proall') return this.adminProGrant(a, -1);
     if (act === 'mock') return this.adminToggleFullMock(a.usernameKey, !a.fullMockAccess, a.name);
     if (act === 'password') return this.adminResetUserPassword(a.usernameKey, a.name);
     if (act === 'revoke') return this.adminToggleRevokeAccount(a.usernameKey, !a.revoked, a.name);
@@ -919,6 +925,7 @@ class AgriBoardApp {
           accessUnlocked: true,
           isOwner: !!data.user.isOwner,
           title: data.user.title || '',
+          proUntil: data.user.proUntil || 0,
           xp: data.user.xp || 0,
           rp: data.user.rp || 1200,
           pvpWins: data.user.pvpWins || 0,
@@ -961,8 +968,9 @@ class AgriBoardApp {
     if (!this.user.loggedIn || !this.user.usernameKey) return;
     try {
       const res = await this.apiCall('POST', { action: 'heartbeat', usernameKey: this.user.usernameKey });
+      const data = await res.json();
+      if (res.ok) this.setProUntil(data.proUntil);
       if (res.status === 403) {
-        const data = await res.json();
         if (data?.kicked) {
           localStorage.removeItem(STORAGE_KEY);
           window.bayawSignOut?.();
@@ -1674,6 +1682,7 @@ class AgriBoardApp {
 
   // Tablet mode: Problem Solving only. Hides the right column and shows scratch paper (notes-pad.js).
   toggleTabletMode() {
+    if (this.proLocked()) return this.openPro();
     this.tabletMode = !this.isTabletModeOn();
     try { localStorage.setItem('bayaw-tablet-mode', this.tabletMode ? '1' : '0'); } catch (e) {}
     if (!document.getElementById('view-mock-exam')?.classList.contains('hidden')) window.bayawMock?.applyTablet();
@@ -1684,7 +1693,7 @@ class AgriBoardApp {
     if (this.tabletMode === undefined) {
       try { this.tabletMode = localStorage.getItem('bayaw-tablet-mode') === '1'; } catch (e) { this.tabletMode = false; }
     }
-    return this.tabletMode;
+    return this.tabletMode && !this.proLocked();
   }
 
   applyTabletMode(card) {
@@ -2538,10 +2547,11 @@ class AgriBoardApp {
     if (p.isOwner) {
       return `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-400 text-on-accent font-black text-xs uppercase"><svg class="ic" aria-hidden="true"><use href="#i-crown"/></svg> OWNER</span>`;
     }
+    const pro = this.proLive() && p.proUntil > Date.now() ? this.proTag() : '';
     if (p.title) {
-      return `<span class="ml-1 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-300 font-bold text-xs">${this.escapeHtml(p.title)}</span>`;
+      return pro + `<span class="ml-1 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-300 font-bold text-xs">${this.escapeHtml(p.title)}</span>`;
     }
-    return '';
+    return pro;
   }
 
   // Uses last_active_at the leaderboard already downloads (heartbeat every 90s), so no extra Supabase calls
@@ -2565,6 +2575,7 @@ class AgriBoardApp {
       isOwner: !!this.user.isOwner,
       title: this.user.title || '',
       isUser: true,
+      proUntil: this.user.proUntil || 0,
       a1Levels: s1.completedLevels,
       a2Levels: s2.completedLevels,
       a3Levels: s3.completedLevels,
@@ -2966,38 +2977,269 @@ class AgriBoardApp {
     return this.pns;
   }
 
-  // quicklook.json: plain-language summaries and figures for some standards (built by site-tools/quicklook/build.py).
+  // vault.json holds only counts: id -> [terms, numbers, figures, practice questions, 1 = "points"].
+  // Each summary and its practice questions sit in vault/<id>.json, loaded when opened (site-tools/quicklook/build_vault.py).
   // Optional: if it fails to load, cards simply show no summary.
+  VAULT_V = '20261203a';
+
   async loadQuick() {
-    if (this.quick !== undefined) return this.quick;
+    if (this.quick) return this.quick;
     try {
-      const res = await fetch('./quicklook.json?v=20261129e');
+      const res = await fetch(`./vault.json?v=${this.VAULT_V}`);
       this.quick = res.ok ? await res.json() : null;
     } catch (e) { this.quick = null; }
     return this.quick;
   }
 
+  vaultSlug(id) { return id.toLowerCase().replace(/[^0-9a-z-]+/g, '_'); }
+
+  async loadStandard(id) {
+    this.vaultData = this.vaultData || {};
+    if (!this.vaultData[id]) {
+      const res = await fetch(`./vault/${this.vaultSlug(id)}.json?v=${this.VAULT_V}`);
+      if (!res.ok) throw new Error(res.status);
+      this.vaultData[id] = await res.json();
+    }
+    return this.vaultData[id];
+  }
+
+  // Closed summary row; the body loads the first time it opens
   quickLook(p) {
-    const q = this.quick?.[p.id];
-    if (!q) return '';
+    const c = this.quick?.[p.id];
+    if (!c) return '';
+    const [terms, nums, figs, , points] = c;
+    const parts = [terms && `${terms} term${terms > 1 ? 's' : ''}`, nums && `${nums} ${points ? 'point' : 'number'}${nums > 1 ? 's' : ''}`, figs && `${figs} figure${figs > 1 ? 's' : ''}`].filter(Boolean).join(', ');
+    if (this.proLocked()) {
+      return `<div class="ql"><button class="ql-lock" onclick="app.openPro()"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Summary <small>· ${parts}</small>${this.proTag()}</button></div>`;
+    }
+    return `<details class="ql" ontoggle="app.openSummary(this, '${p.id}')">
+      <summary><svg class="ic" style="color:var(--gold)" aria-hidden="true"><use href="#i-lightbulb"/></svg>Summary <small>· ${parts}</small><svg class="ic ql-plus" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+      <div class="ql-body"><p class="ql-p" role="status">Loading…</p></div>
+    </details>`;
+  }
+
+  async openSummary(el, id) {
+    if (!el.open || el.dataset.done) return;
+    const body = el.querySelector('.ql-body');
+    try {
+      body.innerHTML = this.summaryHtml(await this.loadStandard(id));
+      el.dataset.done = '1';
+    } catch (e) {
+      body.innerHTML = '<p class="ql-p">This summary did not load. Check your connection, then close and open it again.</p>';
+    }
+  }
+
+  summaryHtml(q) {
     const esc = (s) => this.escapeHtml(s || '');
-    const parts = [q.t?.length && `${q.t.length} terms`, q.n?.length && `${q.n.length} ${q.nl === 'points' ? 'points' : 'numbers'}`, q.f?.length && `${q.f.length} figure${q.f.length > 1 ? 's' : ''}`].filter(Boolean);
     const figs = (q.f || []).map(f => `<figure class="fig">
         <div class="fig-head"><b>${esc(f.name)}</b>${f.views.length > 1 ? `<div class="fig-tabs" role="tablist" aria-label="${esc(f.name)} view">${f.views.map((v, i) => `<button role="tab" aria-selected="${i === 0}" onclick="app.figGo(this, ${i})">${esc(v[0])}</button>`).join('')}</div>` : ''}</div>
         <div class="fig-track" tabindex="0" aria-label="${esc(f.name)}${f.views.length > 1 ? ': swipe for the other view' : ''}">${f.views.map(v => `<div class="fig-slide">${v[1]}</div>`).join('')}</div>
         ${f.cap ? `<figcaption>${esc(f.cap)}</figcaption>` : ''}
       </figure>`).join('');
     const swipe = (q.f || []).some(f => f.views.length > 1);
-    return `<details class="ql">
-      <summary><svg class="ic" style="color:var(--gold)" aria-hidden="true"><use href="#i-lightbulb"/></svg>Summary <small>· ${parts.join(', ')}</small><svg class="ic ql-plus" aria-hidden="true"><use href="#i-plus"/></svg></summary>
-      <div class="ql-body">
-        <div><div class="ql-h">What it covers</div><p class="ql-p">${esc(q.c)}</p></div>
+    return `<div><div class="ql-h">What it covers</div><p class="ql-p">${esc(q.c)}</p></div>
         ${q.t?.length ? `<div><div class="ql-h">Key terms</div><dl class="ql-terms">${q.t.map(([term, aka, def]) => `<div><dt>${esc(term)}${aka ? ` <small>${esc(aka)}</small>` : ''}</dt><dd>${esc(def)}</dd></div>`).join('')}</dl></div>` : ''}
         ${q.n?.length ? `<div><div class="ql-h">${q.nl === 'points' ? 'Points to remember' : 'Numbers to remember'}</div><ul class="ql-nums">${q.n.map(([k, v]) => `<li><b>${esc(k)}</b><span>${esc(v)}</span></li>`).join('')}</ul></div>` : ''}
         ${figs ? `<div><div class="ql-h">Figure${q.f.length > 1 ? 's' : ''}${swipe ? ' <span class="fig-hint">· swipe a drawing or tap its tabs for the other view</span>' : ''}</div><div class="ql-figs">${figs}</div>${q.fs ? `<p class="ql-src mt-1.5">${esc(q.fs)}</p>` : ''}</div>` : ''}
-        <p class="ql-src"><svg class="ic !w-3.5 !h-3.5 shrink-0 mt-0.5" aria-hidden="true"><use href="#i-file-text"/></svg>Summary by Project Bayaw from the official PDF${q.s ? ` (${esc(q.s)})` : ''}. Check the PDF before citing it.</p>
-      </div>
-    </details>`;
+        <p class="ql-src"><svg class="ic !w-3.5 !h-3.5 shrink-0 mt-0.5" aria-hidden="true"><use href="#i-file-text"/></svg>Summary by Project Bayaw from the official PDF${q.s ? ` (${esc(q.s)})` : ''}. Check the PDF before citing it.</p>`;
+  }
+
+  // ==================== VAULT PRACTICE ====================
+  // Questions written from one standard. Separate from the question bank: no XP, no spaced repetition, no Supabase calls.
+  async openVaultPractice(id) {
+    if (this.proLocked()) return this.openPro();
+    let data;
+    try { data = await this.loadStandard(id); } catch (e) { this.owToast('The questions did not load. Check your connection and try again.'); return; }
+    if (!data.q?.length) return;
+    this.vp = { id, code: this.paesById[id]?.code || id, items: data.q, i: 0, picks: [] };
+    this.renderVaultPractice();
+    const d = document.getElementById('vp-dialog');
+    if (!d.open) d.showModal();
+  }
+
+  vaultPick(k) {
+    const v = this.vp;
+    if (v.picks[v.i] !== undefined) return;
+    v.picks[v.i] = k;
+    this.renderVaultPractice();
+    document.getElementById('vp-next')?.focus();
+  }
+
+  vaultNext() {
+    this.vp.i++;
+    this.renderVaultPractice();
+    document.getElementById('vp-body').scrollTop = 0;
+  }
+
+  renderVaultPractice() {
+    const v = this.vp, esc = (s) => this.escapeHtml(s || ''), body = document.getElementById('vp-body');
+    const right = v.picks.filter((k, i) => v.items[i].c[k] === v.items[i].a).length;
+    const head = (sub) => `<div class="flex items-start justify-between gap-3"><div><div class="label-mono">Vault practice · ${esc(v.code)}</div><h2 id="vp-title" class="font-serif !font-normal text-[22px] leading-tight mt-1">${sub}</h2></div>
+      <button onclick="document.getElementById('vp-dialog').close()" aria-label="Close practice" class="w-11 h-11 -mr-2 -mt-2 rounded-lg text-slate-400 hover:text-white flex items-center justify-center shrink-0"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>`;
+    if (v.i >= v.items.length) {
+      const missed = v.items.filter((q, i) => q.c[v.picks[i]] !== q.a);
+      body.innerHTML = head('Done') + `<p class="vp-score"><b>${right} / ${v.items.length}</b> correct</p>
+        ${missed.length ? `<div><div class="ql-h">Review these</div><ul class="vp-missed">${missed.map(q => `<li><span>${esc(q.q)}</span><b>${esc(q.a)}</b><small>Section ${esc(q.s)}</small></li>`).join('')}</ul></div>` : '<p class="ql-p">You got every question right.</p>'}
+        <div class="flex flex-wrap justify-end gap-2"><button class="ow-btn" onclick="app.openVaultPractice('${v.id}')"><svg class="ic" aria-hidden="true"><use href="#i-rotate-ccw"/></svg>Try again</button><button class="ow-btn primary" onclick="document.getElementById('vp-dialog').close()">Finish</button></div>`;
+      return;
+    }
+    const q = v.items[v.i], pick = v.picks[v.i], done = pick !== undefined;
+    body.innerHTML = head(`Question ${v.i + 1} of ${v.items.length}`) + `
+      <div class="home-bar" aria-hidden="true"><b style="width:${(v.i + (done ? 1 : 0)) / v.items.length * 100}%; background:var(--accent)"></b></div>
+      <p class="vp-q">${esc(q.q)}</p>
+      <div class="grid gap-2">${q.c.map((c, k) => `<button class="vp-c ${done ? (c === q.a ? 'ok' : k === pick ? 'no' : 'off') : ''}" ${done ? 'disabled' : ''} onclick="app.vaultPick(${k})"><b>${'ABCD'[k]}</b><span>${esc(c)}</span></button>`).join('')}</div>
+      ${done ? `<div class="vp-why" role="status"><p><b>${q.c[pick] === q.a ? 'Correct.' : `The answer is ${'ABCD'[q.c.indexOf(q.a)]}.`}</b> ${esc(q.r)}</p>
+        <ul>${q.c.map((c, k) => q.x[c] ? `<li><b>${'ABCD'[k]}</b> ${esc(q.x[c])}</li>` : '').join('')}</ul>
+        <p class="ql-src">Section ${esc(q.s)} of ${esc(v.code)}</p></div>
+        <div class="flex justify-end"><button id="vp-next" class="ow-btn primary" onclick="app.vaultNext()">${v.i + 1 < v.items.length ? 'Next question' : 'See score'}<svg class="ic" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div>` : ''}`;
+  }
+
+  // ==================== BAYAW PRO ====================
+  // Locks stay off until live is true (run supabase-pro.sql first), so nobody loses a feature before they can pay for it.
+  PRO = { live: false, price: 100, days: 30, payTo: 'Bayaw-App', payName: 'BR**N LE***R T.', payNumber: '+63 945 225 ••••', qr: './pay/qr.svg', qrCard: './pay/bayaw-pro-qr.png' };
+
+  // localhost shows the locks so the Pro screens can be checked before launch
+  proLive() { return this.PRO.live || ['localhost', '127.0.0.1'].includes(location.hostname); }
+  isPro() { return !!this.user.isOwner || (this.user.proUntil || 0) > Date.now(); }
+  proLocked() { return this.proLive() && !this.isPro(); }
+  canCreateGroup() { return this.proLive() ? this.isPro() : this.currentStreak() >= 7 || !!this.user.isOwner; }
+  proTag(t = 'PRO') { return `<span class="pro-tag"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>${t}</span>`; }
+  proForever(ms) { return ms > 253402214400000; } // unlimited is stored as the end of year 9999
+  proDate(ms) { return new Date(ms).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }); }
+
+  // New date from login, the upgrade sheet or the 90-second heartbeat: redraw only what Pro changes
+  setProUntil(ms) {
+    if (ms === undefined || ms === this.user.proUntil) return;
+    const was = this.isPro();
+    this.user.proUntil = ms;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.user)); } catch (e) {}
+    if (was !== this.isPro()) this.proChanged();
+  }
+
+  proChanged() {
+    this.paintProButtons();
+    const open = (v) => !document.getElementById(`view-${v}`)?.classList.contains('hidden');
+    if (open('paes')) this.renderPaes(true);
+    if (open('groups')) this.renderGroupView();
+    if (open('dashboard')) this.applyTabletMode(this.currentDeck?.[this.currentCardIdx]);
+    if (open('mock-exam') && !document.getElementById('mock-lobby-panel')?.classList.contains('hidden')) window.bayawMock?.renderLobby();
+    this.renderGroupCard();
+    if (document.getElementById('pro-dialog')?.open) this.renderPro();
+  }
+
+  paintProButtons() {
+    const show = this.proLive() && this.user.loggedIn;
+    document.querySelectorAll('.pro-open').forEach(b => { b.style.display = show ? '' : 'none'; });
+  }
+
+  async openPro() {
+    if (!this.user.loggedIn) { this.openAuthModal('login'); return; }
+    this.proReq = null;
+    this.renderPro();
+    const d = document.getElementById('pro-dialog');
+    if (!d.open) d.showModal();
+    if (this.user.isOwner) return;
+    try {
+      const res = await this.apiCall('POST', { action: 'pro_status' });
+      const data = await res.json();
+      if (res.ok && data.ok) { this.setProUntil(data.proUntil || 0); this.proReq = data.request || null; }
+    } catch (e) {}
+    this.renderPro();
+  }
+
+  proState() {
+    const until = this.user.proUntil || 0, left = Math.ceil((until - Date.now()) / 86400000);
+    if (this.user.isOwner) return { cls: 'ok', title: 'You are the owner', text: 'Every Pro feature is open for you.', noForm: true };
+    if (this.proReq?.status === 'pending') return { cls: 'wait', title: 'Waiting for approval', text: `Ref ${this.proReq.ref}. You can keep using ${this.isPro() ? 'Pro' : 'Free'} while we check it.`, noForm: true };
+    if (this.proReq?.status === 'rejected') return { cls: 'bad', title: 'We could not find that payment', text: `Ref ${this.proReq.ref}. Check the reference number and send it again.` };
+    if (this.proForever(until)) return { cls: 'ok', title: 'Unlimited Pro', text: 'Given to you by the owner. Every Pro feature is open and it does not end.', noForm: true };
+    if (left > 3) return { cls: 'ok', title: `Pro until ${this.proDate(until)}`, text: `${left} days left. Paying early adds ${this.PRO.days} days on top.` };
+    if (left > 0) return { cls: 'wait', title: `Pro ends ${this.proDate(until)}`, text: `${left} day${left > 1 ? 's' : ''} left. Paying now adds ${this.PRO.days} days on top.` };
+    if (until) return { cls: 'wait', title: 'Your Pro has ended', text: 'You are on Free. Your progress, groups and reports are safe.' };
+    return null;
+  }
+
+  renderPro() {
+    const st = this.proState(), P = this.PRO, esc = (s) => this.escapeHtml(s || ''), typed = document.getElementById('pro-ref')?.value || '';
+    const li = (t) => `<li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>${t}</span></li>`;
+    document.getElementById('pro-body').innerHTML = `
+      <div class="flex items-center justify-between gap-3">${this.proTag()}<button onclick="document.getElementById('pro-dialog').close()" aria-label="Close" class="w-11 h-11 -mr-2 rounded-lg text-slate-400 hover:text-white flex items-center justify-center"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      ${st ? `<div class="pro-state ${st.cls}" role="status"><b>${esc(st.title)}</b><span>${esc(st.text)}</span></div>` : ''}
+      <h2 id="pro-title" class="pro-price"><b>₱${P.price}</b> <span>/ ${P.days} days</span></h2>
+      <ul class="pro-feat">${li('Full board run: 100 items per area, with a PRC-style Report of Rating')}${li('Summaries, drawings and Vault practice in the Standards Vault')}${li('Tablet mode scratch paper')}${li('Create and lead a study group')}${li('Pro badge on the leaderboards')}</ul>
+      ${st?.noForm ? '' : `
+      <ol class="pro-steps">
+        <li><div>Pay ₱${P.price} with GCash
+          <div class="pay-card">
+            <img src="${P.qr}" alt="GCash QR code for ₱${P.price}" width="184" height="184" />
+            <div class="pay-info"><span class="label-mono">Pay to</span><b>${esc(P.payTo)}</b><small>${esc(P.payName)}<br>${esc(P.payNumber)}</small>
+              <a class="ow-btn" href="${P.qrCard}" download="bayaw-pro-qr.png"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Save QR</a></div>
+          </div>
+          <p class="pay-hint">The amount is already in the code. On your phone, save the QR, then open GCash, tap QR and upload it.</p></div></li>
+        <li><label class="block">Type the GCash reference number<input id="pro-ref" class="ow-field mt-1.5 font-mono" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="13 digits" value="${esc(typed)}" /></label><div id="pro-err" class="hidden text-[13px] text-rose-400 mt-1.5" role="alert"></div></li>
+        <li><button id="pro-send" class="ow-btn primary w-full h" onclick="app.sendPro()">I've paid, send for approval</button><p class="text-xs text-slate-400 mt-2">Pro lasts ${P.days} days from approval and does not renew by itself. <a href="./terms/#pro" class="underline">Payment terms</a></p></li>
+      </ol>`}`;
+  }
+
+  async sendPro() {
+    const ref = (document.getElementById('pro-ref').value || '').replace(/\D/g, ''), err = document.getElementById('pro-err'), btn = document.getElementById('pro-send');
+    const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); };
+    if (ref.length !== 13) return fail('The reference number has 13 digits. Check your GCash receipt.');
+    btn.disabled = true;
+    try {
+      const res = await this.apiCall('POST', { action: 'pro_request', ref });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { fail(data.error || 'It did not send. Please try again.'); return; }
+      this.proReq = { ref, status: 'pending' };
+      this.renderPro();
+    } catch (e) { fail('Could not reach the server. Check your connection and try again.'); }
+    finally { btn.disabled = false; }
+  }
+
+  // ---- owner: Pro requests
+  async loadAdminPro() {
+    const box = document.getElementById('ow-pro-list');
+    if (!box || !this.adminPasscode) return;
+    let rows = null;
+    try {
+      const res = await this.apiCall('POST', { action: 'admin_pro_list' });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.rows)) rows = data.rows;
+    } catch (e) {}
+    if (!rows) { box.innerHTML = '<div class="ow-empty">Pro requests did not load. Run supabase-pro.sql in Supabase first, then refresh.</div>'; return; }
+    this.owPro = rows;
+    const n = rows.filter(r => r.status === 'pending').length, esc = (s) => this.escapeHtml(s || ''), badge = document.getElementById('ow-pro-n');
+    badge.textContent = n;
+    badge.classList.toggle('hidden', !n);
+    box.innerHTML = rows.map((r, i) => `<div class="ow-row"><div class="min-w-0"><b class="font-semibold text-[15px]">${esc(r.name)}</b> <span class="ow-tag ${r.status === 'pending' ? 'gold' : r.status === 'approved' ? 'green' : 'rust'}">${esc(r.status)}</span>
+        <div class="ow-meta mt-0.5"><span class="font-mono text-xs">${esc(r.ref)}</span> · ₱${Number(r.amount)} · ${new Date(r.created_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${r.pro_until > Date.now() ? ` · ${this.proForever(r.pro_until) ? 'Unlimited Pro' : `Pro until ${this.proDate(r.pro_until)}`}` : ''}</div></div>
+        ${r.status === 'pending' ? `<div class="flex gap-1.5"><button class="ow-btn sm primary" onclick="app.adminPro(${i}, 'approve')">Approve</button><button class="ow-btn sm danger" onclick="app.adminPro(${i}, 'reject')">Reject</button></div>` : ''}</div>`).join('') || '<div class="ow-empty">No Pro requests yet.</div>';
+  }
+
+  async adminPro(i, act) {
+    const r = this.owPro?.[i];
+    if (!r) return;
+    const yes = act === 'approve'
+      ? await this.owAsk({ title: `Approve ${r.name}?`, body: `Check that ref ${r.ref} for ₱${r.amount} is in your GCash history. This adds ${this.PRO.days} days of Pro.`, ok: 'Approve' })
+      : await this.owAsk({ title: `Reject ${r.name}'s request?`, body: `Ref ${r.ref}. They can check the number and send it again.`, ok: 'Reject', danger: true });
+    if (!yes) return;
+    await this.adminProCall({ action: `admin_pro_${act}`, id: r.id }, act === 'approve' ? `${r.name} has Pro` : `Rejected ${r.name}'s request`);
+  }
+
+  // days: 30, 0 = end now, -1 = unlimited
+  async adminProGrant(a, days) {
+    const ask = days > 0 ? { title: `Give ${a.name} ${days} days of Pro?`, body: 'No payment is recorded.', ok: 'Give Pro' }
+      : days < 0 ? { title: `Give ${a.name} unlimited Pro?`, body: 'It never ends, unless you end it here. No payment is recorded.', ok: 'Give unlimited' }
+      : { title: `End Pro for ${a.name}?`, body: 'The account goes back to Free. Nothing is deleted.', ok: 'End Pro', danger: true };
+    if (!await this.owAsk(ask)) return;
+    await this.adminProCall({ action: 'admin_pro_set', usernameKey: a.usernameKey, days }, days ? `${a.name} has ${days < 0 ? 'unlimited ' : ''}Pro` : `${a.name} is on Free`);
+  }
+
+  async adminProCall(body, msg) {
+    let d = {};
+    try { const res = await this.apiCall('POST', body); d = await res.json(); } catch (e) {}
+    this.owToast(d.ok ? msg : (d.error || 'It did not save. Please try again.'));
+    await Promise.all([this.loadAdminPro(), this.loadAdminAccounts()]);
   }
 
   // Figure tabs scroll the drawing; swiping it updates the tabs (scroll listener set once in the constructor)
@@ -3036,7 +3278,7 @@ class AgriBoardApp {
     else if (key === 'sort') this.paesSort = value;
     else this.paesOn = { ...this.paesOn, [key]: !this.paesOn?.[key] };
     document.querySelectorAll('[data-paes-topic]').forEach(b => b.classList.toggle('on', b.dataset.paesTopic === (this.paesTopic || 'all')));
-    ['asked', 'saved', 'old', 'abe', 'cop'].forEach(k => document.getElementById(`paes-${k}`)?.setAttribute('aria-pressed', !!this.paesOn?.[k]));
+    ['asked', 'saved', 'old', 'abe', 'cop', 'sum'].forEach(k => document.getElementById(`paes-${k}`)?.setAttribute('aria-pressed', !!this.paesOn?.[k]));
     this.renderPaes();
   }
 
@@ -3112,6 +3354,7 @@ class AgriBoardApp {
       if (on.abe && p.pns && !p.abe) return false;
       if (on.cop && p.kind !== 'C') return false;
       if (on.saved && !marks.saved.has(p.id)) return false;
+      if (on.sum && !this.quick?.[p.id]) return false;
       return !q || `${p.code} ${p.t} ${p.grp || ''} ${p.aka || ''} ${prevCodes(p)}`.toLowerCase().includes(q);
     });
     const byNum = (a, b) => a.num.localeCompare(b.num, undefined, { numeric: true }) || a.yr - b.yr;
@@ -3153,7 +3396,8 @@ class AgriBoardApp {
             : '<span class="text-[13px] text-slate-400">PDF not available online</span>'}
           ${p.q
             ? `<button onclick="app.paesPractice('${p.id}')" class="${btn} bg-surface hover:border-emerald-500"><svg class="ic" aria-hidden="true"><use href="#i-book-open"/></svg> Practice ${p.q} question${p.q === 1 ? '' : 's'}</button>`
-            : (p.old || p.pns ? '' : '<span class="paes-qnone">Not in our questions yet</span>')}
+            : (p.old || p.pns || this.quick?.[p.id]?.[3] ? '' : '<span class="paes-qnone">Not in our questions yet</span>')}
+          ${this.quick?.[p.id]?.[3] ? `<button onclick="app.openVaultPractice('${p.id}')" class="${btn} bg-surface hover:border-emerald-500"><svg class="ic" aria-hidden="true"><use href="#i-${this.proLocked() ? 'lock' : 'target'}"/></svg> Vault practice <small class="font-mono font-normal text-slate-400">${this.quick[p.id][3]}</small>${this.proLocked() ? this.proTag() : ''}</button>` : ''}
           <span class="paes-spacer"></span>
           <button onclick="app.paesMark('read', '${p.id}')" aria-pressed="${read}" class="${btn} paes-read bg-surface hover:border-emerald-500"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> ${read ? 'Read' : 'Mark read'}</button>
           <button onclick="app.paesMark('saved', '${p.id}')" aria-pressed="${saved}" aria-label="${saved ? 'Remove from saved' : 'Save'}" class="${btn} paes-save !px-0 w-10 bg-surface hover:border-emerald-500"><svg class="ic" aria-hidden="true"><use href="#i-bookmark"/></svg></button>
@@ -3481,17 +3725,17 @@ class AgriBoardApp {
       return;
     }
     const streak = this.currentStreak();
-    const unlocked = streak >= 7 || this.user.isOwner;
+    const unlocked = this.canCreateGroup();
     el.innerHTML = `<div class="flex flex-wrap items-center gap-4">
       <div class="group-crest"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg></div>
       <div class="flex-1 min-w-[200px]">
         <div class="label-mono">Study group</div>
         <div class="font-serif text-[19px] mt-0.5">Review with your groupmates</div>
-        <p class="text-[13px] text-slate-400 mt-1">Every member's XP levels up the group. ${unlocked ? 'You can start a group.' : `Start your own at a 7-day streak (<span class="font-mono text-amber-300">${Math.min(streak, 7)} / 7</span>).`}</p>
+        <p class="text-[13px] text-slate-400 mt-1">Every member's XP levels up the group. ${unlocked ? 'You can start a group.' : this.proLive() ? 'Join with a code, or start your own with Pro.' : `Start your own at a 7-day streak (<span class="font-mono text-amber-300">${Math.min(streak, 7)} / 7</span>).`}</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button onclick="app.setGroupTab('mine'); app.showView('groups')" class="${btn} bg-emerald-600 hover:bg-emerald-700 text-on-accent">Join with code</button>
-        <button onclick="app.setGroupTab('mine'); app.showView('groups')" class="${btn} border border-rule ${unlocked ? 'hover:border-emerald-500' : 'text-slate-400'}">${unlocked ? '' : '<svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg> '}Create</button>
+        <button onclick="${unlocked || !this.proLive() ? "app.setGroupTab('mine'); app.showView('groups')" : 'app.openPro()'}" class="${btn} border border-rule ${unlocked ? 'hover:border-emerald-500' : 'text-slate-400'}">${unlocked ? '' : '<svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg> '}Create</button>
       </div>
     </div>`;
   }
@@ -3545,7 +3789,8 @@ class AgriBoardApp {
 
     if (!mine) {
       const streak = this.currentStreak();
-      const unlocked = streak >= 7 || this.user.isOwner;
+      const unlocked = this.canCreateGroup();
+      const proOnly = this.proLive() && !unlocked;
       const lockAttr = unlocked ? '' : 'disabled';
       root.innerHTML = `<div class="grid gap-4 md:grid-cols-2">
         <div class="panel p-5">
@@ -3558,11 +3803,11 @@ class AgriBoardApp {
         <div class="panel p-5">
           <div class="label-mono">Create a group</div>
           <h2 class="font-serif !font-normal text-[26px] mt-1.5">Start your own study group</h2>
-          <p class="text-sm text-slate-400 mt-1">Leaders are consistent reviewers. Keep a <b class="text-white">7-day streak</b> to unlock this.</p>
-          <div class="text-[13px] mt-3"><span class="font-mono text-amber-300">${Math.min(streak, 7)} / 7</span> <span class="text-slate-400">${unlocked ? 'Unlocked.' : `days. Hit your daily goal ${7 - streak} more day${7 - streak === 1 ? '' : 's'} in a row.`}</span></div>
+          ${this.proLive() ? `<p class="text-sm text-slate-400 mt-1">Name it, invite up to 20 reviewees and climb the school rankings together. ${this.proTag()}</p>` : `<p class="text-sm text-slate-400 mt-1">Leaders are consistent reviewers. Keep a <b class="text-white">7-day streak</b> to unlock this.</p>
+          <div class="text-[13px] mt-3"><span class="font-mono text-amber-300">${Math.min(streak, 7)} / 7</span> <span class="text-slate-400">${unlocked ? 'Unlocked.' : `days. Hit your daily goal ${7 - streak} more day${7 - streak === 1 ? '' : 's'} in a row.`}</span></div>`}
           <label class="block text-sm mt-4">Group name<input id="group-new-name" class="group-input" maxlength="30" placeholder="e.g. Agri Engineers 2027" ${lockAttr} /></label>
           <label class="block text-sm mt-3">School <span class="text-slate-400">(optional)</span><input id="group-new-school" class="group-input" maxlength="60" placeholder="e.g. CSU Sanchez Mira" ${lockAttr} /></label>
-          <button onclick="app.createGroup()" class="${btn} mt-4 w-full ${unlocked ? 'bg-emerald-600 hover:bg-emerald-700 text-on-accent' : 'border border-rule text-slate-400 cursor-not-allowed'}" ${lockAttr}>${unlocked ? 'Create group' : '<svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg> Unlocks at a 7-day streak'}</button>
+          ${proOnly ? `<button onclick="app.openPro()" class="${btn} pro-btn mt-4 w-full"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Unlock with Pro</button>` : `<button onclick="app.createGroup()" class="${btn} mt-4 w-full ${unlocked ? 'bg-emerald-600 hover:bg-emerald-700 text-on-accent' : 'border border-rule text-slate-400 cursor-not-allowed'}" ${lockAttr}>${unlocked ? 'Create group' : '<svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg> Unlocks at a 7-day streak'}</button>`}
         </div>
       </div>`;
       return;
